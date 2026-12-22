@@ -68,9 +68,11 @@ No third-party AI/API key is needed. Local game development can continue without
 
 **Milestone:** completed sessions survive reloads; invalid requests fail clearly.
 
-### 5. Give the interface a deliberate design
+### 5. Give the frontend its own personality; avoid AI-slop design
 
-- [ ] Before styling, choose a visual direction and sketch the home and active-game screens. Make the board the primary focus; let history and setup support play.
+**Primary goal:** make the frontend feel distinct, intentional, and made for this game, not like a generic AI-generated template. Visual personality must support excellent usability and accessibility, never come at their expense.
+
+- [x] Before styling, choose a visual direction and sketch the home and active-game screens. Make the board the primary focus; let history and setup support play.
 - [ ] Define a small set of design tokens for color, type, spacing, borders, and surfaces. Use contrast, type scale, and whitespace to establish hierarchy.
 - [ ] Keep color and typography restrained and intentional. Avoid starter-template decoration: generic gradients/glass, blobs, oversized marketing headings, repeated or nested card grids, arbitrary badges, and decorative icon clutter.
 - [ ] Design every real state: empty history, setup, each turn, win, draw, continue/stop, loading, and errors. Use concise, specific labels.

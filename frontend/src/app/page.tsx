@@ -433,7 +433,7 @@ export default function Home() {
                 !roundEnded && player.mark === session.game.currentMark;
               return (
                 <article
-                  className={`player-score ${isActive ? "active" : ""}`}
+                  className={`player-score mark-${player.mark.toLowerCase()} ${isActive ? "active" : ""}`}
                   key={player.id}
                 >
                   <div className="player-name-row">
@@ -498,7 +498,7 @@ export default function Home() {
                     key={index}
                     type="button"
                     role="gridcell"
-                    className={`board-cell ${isWinning ? "winning" : ""}`}
+                    className={`board-cell mark-${cell?.toLowerCase() ?? "empty"} ${isWinning ? "winning" : ""}`}
                     onClick={() => makeHumanMove(index)}
                     disabled={
                       roundEnded ||
