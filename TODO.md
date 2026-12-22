@@ -1,0 +1,123 @@
+# Umbra Digital Tic-Tac-Toe Exam
+
+## Goal
+
+Build and deploy a polished Tic-Tac-Toe web app with local two-player and single-player modes. Use Next.js, TypeScript, and Tailwind CSS for the frontend; Express and MongoDB for the API and saved game history.
+
+## Decisions
+
+- A **session** is a series of rounds between two named participants. Either participant can be a bot.
+- Record each round once. A win adds one win to the winner and one loss to the other participant; a draw adds one draw to each.
+- After each round, **Continue** resets the board and alternates who starts. **Stop** saves the completed session and returns home.
+- Treat “online” as a deployed, browser-accessible game. The brief does not require remote multiplayer, so leave it out unless the evaluator asks for it.
+- Keep live play in client state and save on Stop. Decide whether unfinished games need to resume before building persistence.
+- Skip accounts and other scope-expanding features until the required flows are deployed.
+
+## Build Order
+
+### 1. Set up and implement the game rules
+
+- [ ] Scaffold the Next.js frontend and Express API in TypeScript. Add Tailwind, environment configuration, and `.env.example` files; never commit secrets.
+- [ ] Define types for the board, marks, players, game state, mode, bot difficulty, rounds, and session summaries.
+- [ ] Put move validation, win/draw detection, winning-line data, turn changes, and score updates in a pure game module. Keep the first-player alternation there too.
+- [ ] Test all eight winning lines, draws, illegal moves, completed-board moves, scoring, and starter alternation.
+
+**Milestone:** game rules and session scores work deterministically without UI or database code.
+
+### 2. Add the three bot levels
+
+- [ ] **Easy:** pick a random legal move.
+- [ ] **Medium:** take an immediate win, block an immediate loss, then prefer center and corners; choose randomly among comparable legal moves.
+- [ ] **Difficult:** use this priority order: win, block, create a fork, prevent a fork, center, opposite corner, any corner, then an edge. If the opponent threatens forks in multiple squares, force a defensive reply or neutralize the forks while creating a threat.
+- [ ] Opening guidance is only a starting preference: as the second player, answer a corner with center and center with a corner. Apply tactical priorities on every later turn.
+- [ ] Route bot moves through the same game rules as human moves. Keep the bot client-side; no AI service is needed.
+- [ ] Test winning moves, blocks, fork creation and defense (including multiple threats), empty and near-full boards, and terminal states.
+- [ ] Enumerate legal opponent responses with the difficult bot playing either mark. Verify it never loses and takes forced wins.
+
+**Milestone:** each bot makes legal moves; exhaustive response tests show the difficult bot cannot be beaten.
+
+### 3. Build the player experience
+
+- [ ] **Home:** list every completed session, newest first, with player names, mode/difficulty, round count, W/L/D totals, and date. Include **Start New Game** and a clear empty-history state.
+- [ ] **Setup:** choose two local players or play the computer; collect and validate Player 1 and Player 2 names for local play (show the bot as Player 2 in computer mode); show difficulty only for computer games; provide a **Start** button.
+- [ ] **Game:** show the board, marks, whose turn it is, round number, and live session totals. Prevent moves in occupied cells or after the round ends.
+- [ ] **Round end:** announce the result, highlight the winning line, and offer **Continue** or **Stop**. Save on Stop and show a useful error if saving fails.
+- [ ] Include loading, validation, API-error, and save-in-progress states. Support touch, mouse, and keyboard.
+
+**Milestone:** both modes work end to end, including multiple rounds and saved history after returning home.
+
+### 4. Add the API and persistence
+
+- [ ] Provide health, finalize-session, and list-sessions endpoints. Add a session-detail endpoint only if building replay/details.
+- [ ] Validate requests on the server; reject malformed names, impossible results, invalid stats, and oversized input.
+- [ ] Save completed sessions in MongoDB with timestamps, participants, mode/difficulty, each round result, and session totals. Add a newest-first history index and handle duplicate/retried saves safely.
+- [ ] Configure explicit CORS origins, consistent JSON errors, and environment-based API/database URLs.
+- [ ] Test validation, saving, history order, duplicate requests, and database-unavailable behavior.
+
+**Milestone:** completed sessions survive reloads; invalid requests fail clearly.
+
+### 5. Give the interface a deliberate design
+
+- [ ] Before styling, choose a visual direction and sketch the home and active-game screens. Make the board the primary focus; let history and setup support play.
+- [ ] Define a small set of design tokens for color, type, spacing, borders, and surfaces. Use contrast, type scale, and whitespace to establish hierarchy.
+- [ ] Keep color and typography restrained and intentional. Avoid starter-template decoration: generic gradients/glass, blobs, oversized marketing headings, repeated or nested card grids, arbitrary badges, and decorative icon clutter.
+- [ ] Design every real state: empty history, setup, each turn, win, draw, continue/stop, loading, and errors. Use concise, specific labels.
+- [ ] Start with a narrow layout; add breakpoints only when the content needs them. Keep the board square and verify no horizontal overflow on mobile, tablet, and desktop.
+- [ ] Use semantic controls, visible focus, clear labels, sufficient contrast, and screen-reader announcements for turns and results. Do not rely on color, sound, or motion alone.
+- [ ] Keep animation brief and functional; respect reduced-motion settings. Make board cells comfortable to tap.
+- [ ] Capture mobile and desktop screenshots of key states. Apply a quick “squint test”: the board, turn, score, and next action should stand out in that order.
+
+**Milestone:** the interface feels made for this game and remains clear across screen sizes and input methods.
+
+### 6. Keep the code easy to understand
+
+- [ ] Separate game rules and bot strategy from React, HTTP, and MongoDB. Keep browser/API boundaries obvious.
+- [ ] Use domain-specific names and explicit types. Prefer direct branches over clever one-liners or generic utilities.
+- [ ] Keep functions and components focused. Extract abstractions when they express a real concept or remove meaningful duplication; avoid premature wrappers.
+- [ ] Keep one source of truth for rules and scoring. Comment only on non-obvious reasoning, such as fork defense.
+- [ ] Write tests as readable examples. A reviewer should be able to trace a move from click to saved result without LLM assistance.
+
+**Milestone:** a new contributor can find and safely change the relevant rule or screen by following a short path through the code.
+
+### 7. Verify, deploy, and submit
+
+- [ ] Add a README with prerequisites, local setup, environment variables, architecture, test commands, and live URLs.
+- [ ] Run formatting, lint, TypeScript checks, unit/API tests, and a production build.
+- [ ] Manually verify wins, draws, all bot levels, both bot marks, starter alternation, Continue, Stop/save, history after reload, API/database errors, and mobile layout.
+- [ ] Add an end-to-end smoke test for starting a game, finishing rounds, stopping, and seeing the saved session on home.
+- [ ] Deploy the API to Render. Configure MongoDB, CORS, environment variables, and health checks.
+- [ ] Deploy the frontend to Vercel, connect it to the production API, and verify a complete session saves correctly.
+- [ ] Create a public personal GitHub repository; confirm the README and visibility, then email the repository, Vercel preview, and Render API links to careers@umbradigitalcompany.com.
+
+**Release gate:** a reviewer can play either mode from the Vercel URL, stop a session, and find it in history. The public repository explains how to run and test the app.
+
+## Optional Extras
+
+Only choose one or two after the release gate passes:
+
+- [ ] Session detail with round-by-round replay.
+- [ ] Rematch with the same players and bot difficulty.
+- [ ] Aggregate stats across saved sessions.
+- [ ] Optional sound toggle, off by default.
+- [ ] Remote multiplayer only if explicitly required; it is a separate project scope.
+
+## Suggested 48-Hour Bonus Target
+
+The brief allows 2-5 days for completion and offers bonus points for finishing within 48 hours. Confirm the actual due date; treat this schedule as the bonus target, not the only allowed window.
+
+| Time | Focus |
+| --- | --- |
+| 0-6 hours | Scaffold, game engine, tests, and bots |
+| 6-14 hours | Complete frontend flows with local state |
+| 14-20 hours | API, MongoDB, and persistence |
+| 20-26 hours | Accessibility, visual polish, and smoke tests |
+| 26-34 hours | Render and Vercel deployment; production verification |
+| 34-48 hours | Fix issues, regression checks, README, and buffer |
+
+Adjust the estimates to progress. A finished, deployed core is more valuable than several unfinished extras.
+
+## Design References
+
+- [NN/g: Visual Hierarchy in UX](https://www.nngroup.com/articles/visual-hierarchy-ux-definition/): contrast, scale, grouping, and the squint test.
+- [web.dev: Responsive Design Basics](https://web.dev/articles/responsive-web-design-basics): content-driven layouts and breakpoints.
+- [W3C: WCAG 2.2 Quick Reference](https://www.w3.org/WAI/WCAG22/quickref/): keyboard access, focus, contrast, color, and status messages.
