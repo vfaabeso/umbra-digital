@@ -52,7 +52,7 @@ No third-party AI/API key is needed. Local game development can continue without
 
 - [x] **Home:** list every completed session, newest first, with player names, mode/difficulty, round count, W/L/D totals, and date. Include **Start New Game** and a clear empty-history state.
 - [x] **Setup:** choose two local players or play the computer; collect and validate Player 1 and Player 2 names for local play (show the bot as Player 2 in computer mode); show difficulty only for computer games; provide a **Start** button.
-- [ ] **Game:** show the board, marks, whose turn it is, round number, and live session totals. Prevent moves in occupied cells or after the round ends.
+- [x] **Game:** show the board, marks, whose turn it is, round number, and live session totals. Prevent moves in occupied cells or after the round ends.
 - [ ] **Round end:** announce the result, highlight the winning line, and offer **Continue** or **Stop**. Save on Stop and show a useful error if saving fails.
 - [ ] Include loading, validation, API-error, and save-in-progress states. Support touch, mouse, and keyboard.
 
