@@ -86,6 +86,15 @@ No third-party AI/API key is needed. Local game development can continue without
 
 **Milestone:** the interface feels made for this game and remains clear across screen sizes and input methods.
 
+### Frontend review follow-up (before Build Order 6)
+
+- [ ] Align the implementation with the stated frontend stack: use Tailwind utilities for component styling and keep global CSS focused on design tokens, resets, and rules that genuinely need shared selectors.
+- [ ] Re-tune Medium bot play so it is a credible casual opponent but clearly less capable than Difficult; define the intended Easy/Medium/Difficult behavior and add deterministic tests that distinguish their move quality without relying on flaky random outcomes.
+- [ ] Make completed history entries keyboard-accessible controls that open a session summary with its round-by-round results; add replay controls only if they improve review of those rounds.
+- [ ] Rework the visual identity using specific reviewer feedback: identify which typography, composition, or history/game patterns still feel generic, then revise the home and active-game screens while preserving the board-first hierarchy and accessibility requirements.
+- [ ] Merge local and API history instead of replacing one source with the other; deduplicate by session ID, preserve newest-first order, and test API success, empty responses, and API failure with local sessions present.
+- [ ] Validate local-storage and API history data at runtime rather than trusting TypeScript casts; handle malformed records without crashing the home screen and cover the fallback/error behavior with tests.
+
 ### 6. Keep the code easy to understand
 
 - [ ] Separate game rules and bot strategy from React, HTTP, and MongoDB. Keep browser/API boundaries obvious.
