@@ -13,6 +13,15 @@ Build and deploy a polished Tic-Tac-Toe web app with local two-player and single
 - Keep live play in client state and save on Stop. Decide whether unfinished games need to resume before building persistence.
 - Skip accounts and other scope-expanding features until the required flows are deployed.
 
+## User Setup & External Dependencies
+
+- [x] Provision a MongoDB database for deployment and keep its connection URI/credentials private. Set `MONGODB_URI` in the local API environment and Render's environment settings; never commit or paste the real value into chat.
+- [ ] Ensure access to the personal GitHub account/repository and authorize Render and Vercel to deploy it. The submission repository must be public.
+- [ ] Once deployed URLs are available, set `NEXT_PUBLIC_API_URL` in Vercel and `FRONTEND_ORIGIN` in Render to the corresponding production URLs; verify CORS and a saved session end to end.
+- [ ] Enter secrets directly in local `.env` files or hosting dashboards. The committed `.env.example` files must contain placeholders only.
+
+No third-party AI/API key is needed. Local game development can continue without deployment credentials; MongoDB and hosting access are needed for production verification and release.
+
 ## Build Order
 
 ### 1. Set up and implement the game rules
@@ -105,14 +114,14 @@ Only choose one or two after the release gate passes:
 
 The brief allows 2-5 days for completion and offers bonus points for finishing within 48 hours. Confirm the actual due date; treat this schedule as the bonus target, not the only allowed window.
 
-| Time | Focus |
-| --- | --- |
-| 0-6 hours | Scaffold, game engine, tests, and bots |
-| 6-14 hours | Complete frontend flows with local state |
-| 14-20 hours | API, MongoDB, and persistence |
-| 20-26 hours | Accessibility, visual polish, and smoke tests |
+| Time        | Focus                                                 |
+| ----------- | ----------------------------------------------------- |
+| 0-6 hours   | Scaffold, game engine, tests, and bots                |
+| 6-14 hours  | Complete frontend flows with local state              |
+| 14-20 hours | API, MongoDB, and persistence                         |
+| 20-26 hours | Accessibility, visual polish, and smoke tests         |
 | 26-34 hours | Render and Vercel deployment; production verification |
-| 34-48 hours | Fix issues, regression checks, README, and buffer |
+| 34-48 hours | Fix issues, regression checks, README, and buffer     |
 
 Adjust the estimates to progress. A finished, deployed core is more valuable than several unfinished extras.
 

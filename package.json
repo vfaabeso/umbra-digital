@@ -1,0 +1,17 @@
+{
+  "name": "umbra-tic-tac-toe",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "api"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n frontend,api -c cyan,green \"npm run dev --workspace=frontend\" \"npm run dev --workspace=api\"",
+    "build": "npm run build --workspaces",
+    "lint": "npm run lint --workspaces",
+    "typecheck": "npm run typecheck --workspaces"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}
