@@ -414,6 +414,9 @@ h2 {
   font-size: 22px;
   font-weight: 700;
 }
+.turn-status.round-ended {
+  border-bottom: 2px solid var(--green);
+}
 .board {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

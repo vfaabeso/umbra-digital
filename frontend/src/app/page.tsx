@@ -238,13 +238,26 @@ export default function Home() {
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL;
       if (apiUrl) {
-        const response = await fetch(`${apiUrl.replace(/\/$/, "")}/sessions`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(summary),
-        });
-        if (!response.ok)
-          throw new Error("The API could not save this session.");
+        let response: Response;
+        try {
+          response = await fetch(`${apiUrl.replace(/\/$/, "")}/sessions`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(summary),
+          });
+        } catch {
+          throw new Error(
+            "Could not reach the API. Check your connection and try again.",
+          );
+        }
+
+        if (!response.ok) {
+          const data = (await response.json().catch(() => null)) as {
+            error?: unknown;
+          } | null;
+          const apiError = typeof data?.error === "string" ? data.error : null;
+          throw new Error(apiError ?? "The API could not save this session.");
+        }
       }
 
       const nextHistory = [summary, ...history].sort((a, b) =>
@@ -446,11 +459,15 @@ export default function Home() {
           </aside>
 
           <div className="board-column">
-            <div className="turn-status" aria-live="polite">
+            <div
+              className={`turn-status ${roundEnded ? "round-ended" : ""}`}
+              role={roundEnded ? "status" : undefined}
+              aria-live="polite"
+            >
               {roundEnded
                 ? winner
-                  ? `${winner.name} wins the round`
-                  : "Round drawn"
+                  ? `${winner.name} wins Round ${session.currentRoundNumber}`
+                  : `Round ${session.currentRoundNumber} drawn`
                 : `${currentPlayer?.name ?? "Player"}'s turn`}
             </div>
             <div className="board" role="grid" aria-label="Tic-tac-toe board">
@@ -473,7 +490,7 @@ export default function Home() {
                       Boolean(cell) ||
                       currentPlayer?.kind !== "human"
                     }
-                    aria-label={`Row ${row}, column ${column}: ${cell ?? "empty"}`}
+                    aria-label={`Row ${row}, column ${column}: ${cell ?? "empty"}${isWinning ? ", winning line" : ""}`}
                   >
                     {cell && <span aria-hidden="true">{cell}</span>}
                   </button>
