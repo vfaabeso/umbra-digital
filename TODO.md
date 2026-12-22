@@ -54,7 +54,7 @@ No third-party AI/API key is needed. Local game development can continue without
 - [x] **Setup:** choose two local players or play the computer; collect and validate Player 1 and Player 2 names for local play (show the bot as Player 2 in computer mode); show difficulty only for computer games; provide a **Start** button.
 - [x] **Game:** show the board, marks, whose turn it is, round number, and live session totals. Prevent moves in occupied cells or after the round ends.
 - [x] **Round end:** announce the result, highlight the winning line, and offer **Continue** or **Stop**. Save on Stop and show a useful error if saving fails.
-- [ ] Include loading, validation, API-error, and save-in-progress states. Support touch, mouse, and keyboard.
+- [x] Include loading, validation, API-error, and save-in-progress states. Support touch, mouse, and keyboard.
 
 **Milestone:** both modes work end to end, including multiple rounds and saved history after returning home.
 

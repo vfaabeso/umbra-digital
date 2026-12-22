@@ -401,6 +401,7 @@ export default function Home() {
 
   if (view === "game" && session) {
     const roundEnded = session.game.status !== "in-progress";
+    const botThinking = !roundEnded && currentPlayer?.kind === "bot";
     const winner = roundEnded
       ? session.players.find((player) => player.mark === session.game.winner)
       : null;
@@ -468,9 +469,16 @@ export default function Home() {
                 ? winner
                   ? `${winner.name} wins Round ${session.currentRoundNumber}`
                   : `Round ${session.currentRoundNumber} drawn`
-                : `${currentPlayer?.name ?? "Player"}'s turn`}
+                : botThinking
+                  ? `${currentPlayer?.name ?? "Computer"} is thinking…`
+                  : `${currentPlayer?.name ?? "Player"}'s turn`}
             </div>
-            <div className="board" role="grid" aria-label="Tic-tac-toe board">
+            <div
+              className="board"
+              role="grid"
+              aria-label="Tic-tac-toe board"
+              aria-busy={botThinking}
+            >
               {session.game.board.map((cell, index) => {
                 const row = Math.floor(index / 3) + 1;
                 const column = (index % 3) + 1;
@@ -512,6 +520,7 @@ export default function Home() {
                   type="button"
                   onClick={stopSession}
                   disabled={saveStatus === "saving"}
+                  aria-live="polite"
                 >
                   {saveStatus === "saving" ? "Saving…" : "Stop"}
                 </button>
@@ -519,6 +528,12 @@ export default function Home() {
             ) : (
               <p className="game-note">
                 First to line up three wins the round.
+              </p>
+            )}
+
+            {saveStatus === "saving" && (
+              <p className="save-progress" role="status">
+                Saving session…
               </p>
             )}
 
