@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { applyBotSessionMove } from "@/lib/game/bot";
 import {
   applySessionMove,
@@ -69,6 +69,11 @@ export default function Home() {
   >("idle");
   const [saveError, setSaveError] = useState("");
   const [announcement, setAnnouncement] = useState("");
+  const previousViewRef = useRef<View>("home");
+  const homeTitleRef = useRef<HTMLHeadingElement>(null);
+  const setupTitleRef = useRef<HTMLHeadingElement>(null);
+  const turnStatusRef = useRef<HTMLDivElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setHistory(loadLocalHistory());
@@ -125,6 +130,20 @@ export default function Home() {
   }, [session]);
 
   useEffect(() => {
+    const previousView = previousViewRef.current;
+    if (previousView !== view) {
+      if (view === "setup") setupTitleRef.current?.focus();
+      else if (view === "home") homeTitleRef.current?.focus();
+      else if (view === "game") {
+        boardRef.current
+          ?.querySelector<HTMLButtonElement>("button:not(:disabled)")
+          ?.focus();
+      }
+    }
+    previousViewRef.current = view;
+  }, [view]);
+
+  useEffect(() => {
     if (!session) return;
     if (session.game.status === "won") {
       const winner = session.players.find(
@@ -133,8 +152,10 @@ export default function Home() {
       setAnnouncement(
         `${winner?.name ?? "Player"} wins round ${session.currentRoundNumber}.`,
       );
+      window.requestAnimationFrame(() => turnStatusRef.current?.focus());
     } else if (session.game.status === "draw") {
       setAnnouncement(`Round ${session.currentRoundNumber} is a draw.`);
+      window.requestAnimationFrame(() => turnStatusRef.current?.focus());
     } else if (currentPlayer) {
       setAnnouncement(`${currentPlayer.name}'s turn.`);
     }
@@ -221,7 +242,9 @@ export default function Home() {
       );
       if (humanTurn?.kind !== "human") return current;
       const move = applySessionMove(current, index);
-      return move.ok ? move.session : current;
+      if (!move.ok) return current;
+      window.requestAnimationFrame(() => turnStatusRef.current?.focus());
+      return move.session;
     });
   }
 
@@ -229,7 +252,13 @@ export default function Home() {
     setSession((current) => {
       if (!current) return current;
       const next = continueSession(current);
-      return next.ok ? next.session : current;
+      if (!next.ok) return current;
+      window.requestAnimationFrame(() => {
+        boardRef.current
+          ?.querySelector<HTMLButtonElement>("button:not(:disabled)")
+          ?.focus();
+      });
+      return next.session;
     });
   }
 
@@ -297,7 +326,9 @@ export default function Home() {
             ← Home
           </button>
           <p className="eyebrow">New match</p>
-          <h1 id="setup-title">Choose your players</h1>
+          <h1 id="setup-title" ref={setupTitleRef} tabIndex={-1}>
+            Choose your players
+          </h1>
           <form onSubmit={startGame} noValidate>
             <fieldset className="mode-fieldset">
               <legend>Game mode</legend>
@@ -474,9 +505,11 @@ export default function Home() {
 
           <div className="board-column">
             <div
+              ref={turnStatusRef}
               className={`turn-status ${roundEnded ? "round-ended" : ""} ${roundOutcomeClass}`}
               role={roundEnded ? "status" : undefined}
               aria-live="polite"
+              tabIndex={-1}
             >
               {roundEnded
                 ? winner
@@ -487,8 +520,9 @@ export default function Home() {
                   : `${currentPlayer?.name ?? "Player"}'s turn`}
             </div>
             <div
+              ref={boardRef}
               className="board"
-              role="grid"
+              role="group"
               aria-label="Tic-tac-toe board"
               aria-busy={botThinking}
             >
@@ -503,7 +537,6 @@ export default function Home() {
                   <button
                     key={index}
                     type="button"
-                    role="gridcell"
                     className={`board-cell mark-${cell?.toLowerCase() ?? "empty"} ${isWinning ? "winning" : ""}`}
                     onClick={() => makeHumanMove(index)}
                     disabled={
@@ -573,7 +606,9 @@ export default function Home() {
         <header className="home-header">
           <div>
             <p className="eyebrow">Umbra Digital</p>
-            <h1 id="home-title">Tic-Tac-Toe</h1>
+            <h1 id="home-title" ref={homeTitleRef} tabIndex={-1}>
+              Tic-Tac-Toe
+            </h1>
           </div>
           <button className="primary-button" type="button" onClick={openSetup}>
             Start new game

@@ -86,7 +86,8 @@ button:disabled {
 }
 button:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+.turn-status:focus {
   outline: var(--focus-ring);
   outline-offset: var(--space-1);
 }
