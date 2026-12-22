@@ -1,17 +1,576 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { applyBotSessionMove } from "@/lib/game/bot";
+import {
+  applySessionMove,
+  continueSession,
+  createSessionState,
+} from "@/lib/game/engine";
+import type {
+  BotDifficulty,
+  GameMode,
+  Player,
+  SessionState,
+  SessionSummary,
+} from "@/lib/game/types";
+
+const HISTORY_KEY = "umbra-tic-tac-toe-history";
+
+type View = "home" | "setup" | "game";
+
+function loadLocalHistory(): SessionSummary[] {
+  try {
+    const value = window.localStorage.getItem(HISTORY_KEY);
+    return value ? (JSON.parse(value) as SessionSummary[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function getSessionSummary(session: SessionState): SessionSummary {
+  const now = new Date().toISOString();
+  return {
+    id: crypto.randomUUID(),
+    players: session.players,
+    mode: session.mode,
+    difficulty: session.difficulty,
+    rounds: session.rounds,
+    score: session.score,
+    startedAt: now,
+    completedAt: now,
+  };
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(value));
+}
+
 export default function Home() {
+  const [view, setView] = useState<View>("home");
+  const [history, setHistory] = useState<SessionSummary[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState("");
+  const [mode, setMode] = useState<GameMode>("local");
+  const [playerOneName, setPlayerOneName] = useState("");
+  const [playerTwoName, setPlayerTwoName] = useState("");
+  const [difficulty, setDifficulty] = useState<BotDifficulty>("medium");
+  const [setupErrors, setSetupErrors] = useState<Record<string, string>>({});
+  const [session, setSession] = useState<SessionState | null>(null);
+  const [saveStatus, setSaveStatus] = useState<
+    "idle" | "saving" | "error" | "saved"
+  >("idle");
+  const [saveError, setSaveError] = useState("");
+  const [announcement, setAnnouncement] = useState("");
+
+  useEffect(() => {
+    setHistory(loadLocalHistory());
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+    if (!apiUrl) {
+      setHistoryLoading(false);
+      return;
+    }
+
+    void fetch(`${apiUrl.replace(/\/$/, "")}/sessions`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load saved sessions.");
+        const data = (await response.json()) as { sessions?: SessionSummary[] };
+        if (Array.isArray(data.sessions)) setHistory(data.sessions);
+      })
+      .catch((error: unknown) => {
+        setHistoryError(
+          error instanceof Error
+            ? error.message
+            : "Could not load session history.",
+        );
+      })
+      .finally(() => setHistoryLoading(false));
+  }, []);
+
+  const currentPlayer = useMemo(() => {
+    if (!session) return null;
+    return (
+      session.players.find(
+        (player) => player.mark === session.game.currentMark,
+      ) ?? null
+    );
+  }, [session]);
+
+  useEffect(() => {
+    if (!session || session.mode !== "computer") return;
+    const bot = session.players.find(
+      (player) =>
+        player.kind === "bot" && player.mark === session.game.currentMark,
+    );
+    if (!bot || session.game.status !== "in-progress") return;
+
+    const timer = window.setTimeout(() => {
+      setSession((current) => {
+        if (!current) return current;
+        const move = applyBotSessionMove(current);
+        if (!move.ok) return current;
+        setAnnouncement(`${bot.name} made a move.`);
+        return move.session;
+      });
+    }, 450);
+
+    return () => window.clearTimeout(timer);
+  }, [session]);
+
+  useEffect(() => {
+    if (!session) return;
+    if (session.game.status === "won") {
+      const winner = session.players.find(
+        (player) => player.mark === session.game.winner,
+      );
+      setAnnouncement(
+        `${winner?.name ?? "Player"} wins round ${session.currentRoundNumber}.`,
+      );
+    } else if (session.game.status === "draw") {
+      setAnnouncement(`Round ${session.currentRoundNumber} is a draw.`);
+    } else if (currentPlayer) {
+      setAnnouncement(`${currentPlayer.name}'s turn.`);
+    }
+  }, [session, currentPlayer]);
+
+  function openSetup() {
+    setSetupErrors({});
+    setView("setup");
+  }
+
+  function startGame(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const errors: Record<string, string> = {};
+    const firstName = playerOneName.trim();
+    const secondName = mode === "computer" ? "Computer" : playerTwoName.trim();
+
+    if (!firstName) errors.playerOneName = "Enter a name for Player 1.";
+    else if (firstName.length > 24)
+      errors.playerOneName = "Use 24 characters or fewer.";
+
+    if (mode === "local") {
+      if (!secondName) errors.playerTwoName = "Enter a name for Player 2.";
+      else if (secondName.length > 24)
+        errors.playerTwoName = "Use 24 characters or fewer.";
+      else if (secondName.toLowerCase() === firstName.toLowerCase())
+        errors.playerTwoName = "Player names must be different.";
+    }
+
+    setSetupErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+
+    const players: readonly [Player, Player] = [
+      { id: crypto.randomUUID(), name: firstName, kind: "human", mark: "X" },
+      mode === "computer"
+        ? { id: crypto.randomUUID(), name: "Computer", kind: "bot", mark: "O" }
+        : {
+            id: crypto.randomUUID(),
+            name: secondName,
+            kind: "human",
+            mark: "O",
+          },
+    ];
+
+    setSession(
+      createSessionState(
+        players,
+        mode,
+        mode === "computer" ? difficulty : null,
+      ),
+    );
+    setSaveStatus("idle");
+    setSaveError("");
+    setView("game");
+  }
+
+  function makeHumanMove(index: number) {
+    setSession((current) => {
+      if (!current) return current;
+      const humanTurn = current.players.find(
+        (player) => player.mark === current.game.currentMark,
+      );
+      if (humanTurn?.kind !== "human") return current;
+      const move = applySessionMove(current, index);
+      return move.ok ? move.session : current;
+    });
+  }
+
+  function handleContinue() {
+    setSession((current) => {
+      if (!current) return current;
+      const next = continueSession(current);
+      return next.ok ? next.session : current;
+    });
+  }
+
+  async function stopSession() {
+    if (!session || saveStatus === "saving") return;
+    setSaveStatus("saving");
+    setSaveError("");
+    const summary = getSessionSummary(session);
+
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+      if (apiUrl) {
+        const response = await fetch(`${apiUrl.replace(/\/$/, "")}/sessions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(summary),
+        });
+        if (!response.ok)
+          throw new Error("The API could not save this session.");
+      }
+
+      const nextHistory = [summary, ...history].sort((a, b) =>
+        b.completedAt.localeCompare(a.completedAt),
+      );
+      window.localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory));
+      setHistory(nextHistory);
+      setSaveStatus("saved");
+      setSession(null);
+      setView("home");
+    } catch (error) {
+      setSaveStatus("error");
+      setSaveError(
+        error instanceof Error
+          ? error.message
+          : "Could not save the session. Please try again.",
+      );
+    }
+  }
+
+  if (view === "setup") {
+    return (
+      <main className="shell">
+        <section className="setup-panel" aria-labelledby="setup-title">
+          <button
+            className="back-button"
+            type="button"
+            onClick={() => setView("home")}
+          >
+            ← Home
+          </button>
+          <p className="eyebrow">New match</p>
+          <h1 id="setup-title">Choose your players</h1>
+          <form onSubmit={startGame} noValidate>
+            <fieldset className="mode-fieldset">
+              <legend>Game mode</legend>
+              <div className="segmented-control">
+                <label>
+                  <input
+                    type="radio"
+                    name="mode"
+                    value="local"
+                    checked={mode === "local"}
+                    onChange={() => setMode("local")}
+                  />
+                  <span>Two players</span>
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="mode"
+                    value="computer"
+                    checked={mode === "computer"}
+                    onChange={() => setMode("computer")}
+                  />
+                  <span>Vs computer</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <div className="field-grid">
+              <div className="field">
+                <label htmlFor="player-one">Player 1 name</label>
+                <input
+                  id="player-one"
+                  value={playerOneName}
+                  onChange={(event) => setPlayerOneName(event.target.value)}
+                  aria-invalid={Boolean(setupErrors.playerOneName)}
+                  aria-describedby={
+                    setupErrors.playerOneName ? "player-one-error" : undefined
+                  }
+                  autoComplete="name"
+                  maxLength={25}
+                />
+                {setupErrors.playerOneName && (
+                  <p id="player-one-error" className="field-error">
+                    {setupErrors.playerOneName}
+                  </p>
+                )}
+              </div>
+
+              {mode === "local" ? (
+                <div className="field">
+                  <label htmlFor="player-two">Player 2 name</label>
+                  <input
+                    id="player-two"
+                    value={playerTwoName}
+                    onChange={(event) => setPlayerTwoName(event.target.value)}
+                    aria-invalid={Boolean(setupErrors.playerTwoName)}
+                    aria-describedby={
+                      setupErrors.playerTwoName ? "player-two-error" : undefined
+                    }
+                    autoComplete="name"
+                    maxLength={25}
+                  />
+                  {setupErrors.playerTwoName && (
+                    <p id="player-two-error" className="field-error">
+                      {setupErrors.playerTwoName}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="field">
+                  <span className="field-label">Player 2</span>
+                  <div className="fixed-player">Computer · O</div>
+                </div>
+              )}
+            </div>
+
+            {mode === "computer" && (
+              <div className="field difficulty-field">
+                <label htmlFor="difficulty">Difficulty</label>
+                <select
+                  id="difficulty"
+                  value={difficulty}
+                  onChange={(event) =>
+                    setDifficulty(event.target.value as BotDifficulty)
+                  }
+                >
+                  <option value="easy">Easy</option>
+                  <option value="medium">Medium</option>
+                  <option value="difficult">Difficult</option>
+                </select>
+              </div>
+            )}
+
+            <button className="primary-button start-button" type="submit">
+              Start game
+            </button>
+          </form>
+        </section>
+      </main>
+    );
+  }
+
+  if (view === "game" && session) {
+    const roundEnded = session.game.status !== "in-progress";
+    const winner = roundEnded
+      ? session.players.find((player) => player.mark === session.game.winner)
+      : null;
+
+    return (
+      <main className="game-shell">
+        <header className="game-header">
+          <button
+            className="back-button"
+            type="button"
+            onClick={() => setView("home")}
+          >
+            ← History
+          </button>
+          <p className="round-label">Round {session.currentRoundNumber}</p>
+        </header>
+        <section className="game-layout" aria-label="Tic-tac-toe game">
+          <aside className="players-panel">
+            {session.players.map((player) => {
+              const score = session.score[player.id];
+              const isActive =
+                !roundEnded && player.mark === session.game.currentMark;
+              return (
+                <article
+                  className={`player-score ${isActive ? "active" : ""}`}
+                  key={player.id}
+                >
+                  <div className="player-name-row">
+                    <span className="mark">{player.mark}</span>
+                    <div>
+                      <strong>{player.name}</strong>
+                      <small>
+                        {player.kind === "bot"
+                          ? `${session.difficulty} bot`
+                          : "Human"}
+                      </small>
+                    </div>
+                  </div>
+                  <dl>
+                    <div>
+                      <dt>W</dt>
+                      <dd>{score.wins}</dd>
+                    </div>
+                    <div>
+                      <dt>L</dt>
+                      <dd>{score.losses}</dd>
+                    </div>
+                    <div>
+                      <dt>D</dt>
+                      <dd>{score.draws}</dd>
+                    </div>
+                  </dl>
+                </article>
+              );
+            })}
+          </aside>
+
+          <div className="board-column">
+            <div className="turn-status" aria-live="polite">
+              {roundEnded
+                ? winner
+                  ? `${winner.name} wins the round`
+                  : "Round drawn"
+                : `${currentPlayer?.name ?? "Player"}'s turn`}
+            </div>
+            <div className="board" role="grid" aria-label="Tic-tac-toe board">
+              {session.game.board.map((cell, index) => {
+                const row = Math.floor(index / 3) + 1;
+                const column = (index % 3) + 1;
+                const isWinning =
+                  session.game.winningLine?.includes(
+                    index as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8,
+                  ) ?? false;
+                return (
+                  <button
+                    key={index}
+                    type="button"
+                    role="gridcell"
+                    className={`board-cell ${isWinning ? "winning" : ""}`}
+                    onClick={() => makeHumanMove(index)}
+                    disabled={
+                      roundEnded ||
+                      Boolean(cell) ||
+                      currentPlayer?.kind !== "human"
+                    }
+                    aria-label={`Row ${row}, column ${column}: ${cell ?? "empty"}`}
+                  >
+                    {cell && <span aria-hidden="true">{cell}</span>}
+                  </button>
+                );
+              })}
+            </div>
+
+            {roundEnded ? (
+              <div className="round-actions">
+                <button
+                  className="primary-button"
+                  type="button"
+                  onClick={handleContinue}
+                >
+                  Continue
+                </button>
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={stopSession}
+                  disabled={saveStatus === "saving"}
+                >
+                  {saveStatus === "saving" ? "Saving…" : "Stop"}
+                </button>
+              </div>
+            ) : (
+              <p className="game-note">
+                First to line up three wins the round.
+              </p>
+            )}
+
+            {saveStatus === "error" && (
+              <div className="save-error" role="alert">
+                <p>{saveError}</p>
+                <button type="button" onClick={stopSession}>
+                  Try saving again
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+        <p className="sr-only" aria-live="assertive">
+          {announcement}
+        </p>
+      </main>
+    );
+  }
+
   return (
-    <main className="flex min-h-screen items-center justify-center px-6 py-16">
-      <div className="w-full max-w-xl border-l-4 border-emerald-700 pl-6">
-        <p className="text-sm font-semibold uppercase tracking-[0.16em] text-emerald-800">
-          Umbra Digital
-        </p>
-        <h1 className="mt-3 text-4xl font-bold tracking-tight text-stone-950">
-          Tic-Tac-Toe
-        </h1>
-        <p className="mt-4 text-base leading-7 text-stone-600">
-          The game is ready to take shape.
-        </p>
-      </div>
+    <main className="shell">
+      <section className="home-layout" aria-labelledby="home-title">
+        <header className="home-header">
+          <div>
+            <p className="eyebrow">Umbra Digital</p>
+            <h1 id="home-title">Tic-Tac-Toe</h1>
+          </div>
+          <button className="primary-button" type="button" onClick={openSetup}>
+            Start new game
+          </button>
+        </header>
+
+        {historyLoading ? (
+          <div className="history-state" role="status">
+            Loading saved sessions…
+          </div>
+        ) : historyError ? (
+          <div className="history-state error-state" role="alert">
+            <p>{historyError}</p>
+            <p>Saved sessions on this device are still available below.</p>
+          </div>
+        ) : null}
+
+        <div className="history-section">
+          <h2>Recent sessions</h2>
+          {history.length === 0 ? (
+            <div className="empty-history">
+              <p>No completed sessions yet.</p>
+              <button className="text-button" type="button" onClick={openSetup}>
+                Play the first game
+              </button>
+            </div>
+          ) : (
+            <div className="history-list">
+              {history.map((item) => (
+                <article className="history-row" key={item.id}>
+                  <div className="history-main">
+                    <div className="history-players">
+                      {item.players.map((player) => (
+                        <span key={player.id}>{player.name}</span>
+                      ))}
+                    </div>
+                    <p>
+                      {item.mode === "computer"
+                        ? `Vs computer · ${item.difficulty}`
+                        : "Local two-player"}
+                    </p>
+                  </div>
+                  <dl className="history-stats">
+                    {item.players.map((player) => {
+                      const score = item.score[player.id];
+                      return (
+                        <div key={player.id}>
+                          <dt>{player.name}</dt>
+                          <dd>
+                            {score.wins}W / {score.losses}L / {score.draws}D
+                          </dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
+                  <div className="history-meta">
+                    <span>
+                      {item.rounds.length}{" "}
+                      {item.rounds.length === 1 ? "round" : "rounds"}
+                    </span>
+                    <time dateTime={item.completedAt}>
+                      {formatDate(item.completedAt)}
+                    </time>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
     </main>
   );
 }
