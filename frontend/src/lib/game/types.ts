@@ -61,3 +61,14 @@ export type SessionSummary = {
   startedAt: string;
   completedAt: string;
 };
+
+export type SessionState = {
+  players: readonly [Player, Player];
+  mode: GameMode;
+  difficulty: BotDifficulty | null;
+  game: GameState;
+  currentRoundNumber: number;
+  startingPlayerId: PlayerId;
+  rounds: readonly RoundSummary[];
+  score: SessionScore;
+};

@@ -32,7 +32,7 @@ No third-party AI/API key is needed. Local game development can continue without
 
 - [x] Scaffold the Next.js frontend and Express API in TypeScript. Add Tailwind, environment configuration, and `.env.example` files; never commit secrets.
 - [x] Define types for the board, marks, players, game state, mode, bot difficulty, rounds, and session summaries.
-- [ ] Put move validation, win/draw detection, winning-line data, turn changes, and score updates in a pure game module. Keep the first-player alternation there too.
+- [x] Put move validation, win/draw detection, winning-line data, turn changes, and score updates in a pure game module. Keep the first-player alternation there too.
 - [ ] Test all eight winning lines, draws, illegal moves, completed-board moves, scoring, and starter alternation.
 
 **Milestone:** game rules and session scores work deterministically without UI or database code.
