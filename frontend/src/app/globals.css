@@ -11,10 +11,47 @@
   --red: #a33b30;
   --blue: #285a74;
   --focus: #155f9a;
+  --error-ink: #762d26;
+  --surface-control: #fffefa;
+  --surface-disabled: #efede5;
+  --line-control: #898f87;
+  --surface-wash: rgba(255, 253, 247, 0.8);
+  --surface-board-hover: #f1e5d0;
+  --surface-winning: #f3dfb9;
+  --surface-error: #fff8f6;
+  --surface-rule: rgba(32, 42, 37, 0.045);
+  --text-on-accent: #ffffff;
+  --font-body: "Avenir Next", "Segoe UI", sans-serif;
+  --font-display:
+    Baskerville, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --type-label: 12px;
+  --type-small: 14px;
+  --type-body: 16px;
+  --type-subhead: 20px;
+  --type-section: 25px;
+  --type-display: 62px;
+  --type-mark: 76px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 48px;
+  --border-thin: 1px;
+  --border-strong: 2px;
+  --border-player: 3px;
+  --border-board: 4px;
+  --radius-control: 3px;
+  --control-height: 44px;
+  --field-height: 48px;
+  --focus-ring: 3px solid var(--focus);
+  --focus-inset: -5px;
   color-scheme: light;
   background: var(--paper);
   color: var(--ink);
-  font-family: "Avenir Next", "Segoe UI", sans-serif;
+  font-family: var(--font-body);
 }
 
 * {
@@ -29,7 +66,7 @@ body {
     to bottom,
     transparent 0,
     transparent 31px,
-    rgba(32, 42, 37, 0.045) 32px
+    var(--surface-rule) 32px
   );
 }
 
@@ -47,15 +84,15 @@ button:disabled {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 4px;
+  outline: var(--focus-ring);
+  outline-offset: var(--space-1);
 }
 
 .shell,
 .game-shell {
   min-height: 100vh;
   width: 100%;
-  padding: 48px 24px;
+  padding: var(--space-8) var(--space-6);
 }
 .shell {
   display: grid;
@@ -70,36 +107,34 @@ select:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: var(--space-6);
 }
 .home-header {
-  margin-bottom: 36px;
-  padding-bottom: 26px;
-  border-bottom: 2px solid var(--ink);
+  margin-bottom: var(--space-7);
+  padding-bottom: var(--space-6);
+  border-bottom: var(--border-strong) solid var(--ink);
 }
 .eyebrow {
-  margin: 0 0 6px;
+  margin: 0 0 var(--space-2);
   color: var(--red);
-  font-family: "Avenir Next", "Segoe UI", sans-serif;
-  font-size: 12px;
+  font-family: var(--font-body);
+  font-size: var(--type-label);
   font-weight: 800;
   letter-spacing: 0;
   text-transform: uppercase;
 }
 h1 {
   margin: 0;
-  font-family:
-    Baskerville, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  font-size: 62px;
+  font-family: var(--font-display);
+  font-size: var(--type-display);
   font-weight: 600;
   line-height: 1;
   letter-spacing: 0;
 }
 h2 {
-  margin: 0 0 16px;
-  font-family:
-    Baskerville, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  font-size: 20px;
+  margin: 0 0 var(--space-4);
+  font-family: var(--font-display);
+  font-size: var(--type-subhead);
   letter-spacing: 0;
 }
 
@@ -107,30 +142,30 @@ h2 {
 .secondary-button,
 .back-button,
 .text-button {
-  min-height: 44px;
-  border-radius: 3px;
+  min-height: var(--control-height);
+  border-radius: var(--radius-control);
   transition:
     background-color 140ms ease,
     color 140ms ease,
     border-color 140ms ease;
 }
 .primary-button {
-  border: 1px solid var(--green);
+  border: var(--border-thin) solid var(--green);
   background: var(--green);
-  color: white;
-  padding: 11px 18px;
-  font-family: "Avenir Next", "Segoe UI", sans-serif;
+  color: var(--text-on-accent);
+  padding: var(--space-3) var(--space-4);
+  font-family: var(--font-body);
   font-weight: 800;
 }
 .primary-button:hover {
   background: var(--green-dark);
 }
 .secondary-button {
-  border: 1px solid var(--ink);
+  border: var(--border-thin) solid var(--ink);
   background: var(--surface);
   color: var(--ink);
-  padding: 11px 18px;
-  font-family: "Avenir Next", "Segoe UI", sans-serif;
+  padding: var(--space-3) var(--space-4);
+  font-family: var(--font-body);
   font-weight: 800;
 }
 .back-button,
@@ -138,8 +173,8 @@ h2 {
   border: 0;
   background: transparent;
   color: var(--green);
-  padding: 8px 0;
-  font-family: "Avenir Next", "Segoe UI", sans-serif;
+  padding: var(--space-2) 0;
+  font-family: var(--font-body);
   font-weight: 800;
 }
 
@@ -147,66 +182,64 @@ h2 {
   min-height: 220px;
 }
 .history-section h2 {
-  margin-bottom: 18px;
-  font-size: 25px;
+  margin-bottom: var(--space-3);
+  font-size: var(--type-section);
 }
 .history-state,
 .empty-history {
-  border: 1px solid var(--line);
-  background: rgba(255, 253, 247, 0.72);
-  padding: 24px;
+  border: var(--border-thin) solid var(--line);
+  background: var(--surface-wash);
+  padding: var(--space-6);
 }
 .history-state {
-  margin-bottom: 16px;
+  margin-bottom: var(--space-4);
 }
 .empty-history {
   border-style: dashed;
   text-align: left;
 }
 .empty-history p {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   color: var(--muted);
-  font-family:
-    Baskerville, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  font-size: 20px;
+  font-family: var(--font-display);
+  font-size: var(--type-subhead);
 }
 .error-state {
   border-color: var(--red);
-  color: #762d26;
+  color: var(--error-ink);
 }
 .history-list {
-  border-top: 1px solid var(--ink);
+  border-top: var(--border-thin) solid var(--ink);
 }
 .history-row {
   display: grid;
   grid-template-columns: minmax(180px, 1.2fr) minmax(220px, 1fr) 120px;
   align-items: center;
-  gap: 20px;
+  gap: var(--space-5);
   min-height: 100px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--border-thin) solid var(--line);
   background: transparent;
-  padding: 16px 12px;
+  padding: var(--space-4) var(--space-3);
   transition: background-color 140ms ease;
 }
 .history-row:hover {
-  background: rgba(255, 253, 247, 0.78);
+  background: var(--surface-wash);
 }
 .history-main p,
 .history-meta {
   color: var(--muted);
-  font-family: "Avenir Next", "Segoe UI", sans-serif;
-  font-size: 13px;
+  font-family: var(--font-body);
+  font-size: var(--type-small);
 }
 .history-main p {
-  margin: 8px 0 0;
+  margin: var(--space-2) 0 0;
 }
 .history-players {
   display: flex;
   align-items: center;
-  gap: 26px;
-  font-family:
-    Baskerville, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  font-size: 20px;
+  gap: var(--space-6);
+  font-family: var(--font-display);
+  font-size: var(--type-subhead);
   font-weight: 700;
 }
 .history-players span + span {
@@ -215,53 +248,53 @@ h2 {
 .history-players span + span::before {
   content: "vs";
   position: absolute;
-  left: -23px;
+  left: calc(-1 * var(--space-6));
   color: var(--muted);
-  font-family: "Avenir Next", "Segoe UI", sans-serif;
-  font-size: 11px;
+  font-family: var(--font-body);
+  font-size: var(--type-label);
   font-weight: 400;
 }
 .history-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--space-4);
   margin: 0;
 }
 .history-stats dt {
   overflow: hidden;
   color: var(--muted);
-  font-family: "Avenir Next", "Segoe UI", sans-serif;
-  font-size: 11px;
+  font-family: var(--font-body);
+  font-size: var(--type-label);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .history-stats dd {
-  margin: 4px 0 0;
-  font-size: 16px;
+  margin: var(--space-1) 0 0;
+  font-size: var(--type-body);
   font-weight: 700;
 }
 .history-meta {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .setup-panel {
-  margin: 24px auto;
-  border: 1px solid var(--line);
-  border-top: 4px solid var(--green);
+  margin: var(--space-6) auto;
+  border: var(--border-thin) solid var(--line);
+  border-top: var(--border-board) solid var(--green);
   background: var(--surface);
-  padding: clamp(24px, 5vw, 48px);
+  padding: clamp(var(--space-6), 5vw, var(--space-8));
 }
 .setup-panel h1 {
-  margin-bottom: 36px;
+  margin-bottom: var(--space-7);
 }
 .setup-panel .back-button {
-  margin-bottom: 28px;
+  margin-bottom: var(--space-6);
 }
 .mode-fieldset {
-  margin: 0 0 28px;
+  margin: 0 0 var(--space-6);
   border: 0;
   padding: 0;
 }
@@ -269,22 +302,22 @@ h2 {
 .field label,
 .field-label {
   display: block;
-  margin-bottom: 8px;
-  font-family: "Avenir Next", "Segoe UI", sans-serif;
-  font-size: 13px;
+  margin-bottom: var(--space-2);
+  font-family: var(--font-body);
+  font-size: var(--type-small);
   font-weight: 800;
 }
 .segmented-control {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   max-width: 440px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
+  border: var(--border-thin) solid var(--line-control);
+  border-radius: var(--radius-control);
   overflow: hidden;
 }
 .segmented-control label {
   position: relative;
-  min-height: 44px;
+  min-height: var(--control-height);
 }
 .segmented-control input {
   position: absolute;
@@ -293,26 +326,26 @@ h2 {
 .segmented-control span {
   display: grid;
   place-items: center;
-  height: 44px;
+  height: var(--control-height);
   background: var(--surface);
-  font-family: "Avenir Next", "Segoe UI", sans-serif;
-  font-size: 14px;
+  font-family: var(--font-body);
+  font-size: var(--type-small);
 }
 .segmented-control label + label {
-  border-left: 1px solid var(--line);
+  border-left: var(--border-thin) solid var(--line-control);
 }
 .segmented-control input:checked + span {
   background: var(--green);
-  color: white;
+  color: var(--surface);
 }
 .segmented-control input:focus-visible + span {
-  outline: 3px solid var(--focus);
-  outline-offset: -5px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-inset);
 }
 .field-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
+  gap: var(--space-5);
 }
 .field {
   min-width: 0;
@@ -321,49 +354,49 @@ h2 {
 .field select,
 .fixed-player {
   width: 100%;
-  min-height: 48px;
-  border: 1px solid #898f87;
-  border-radius: 3px;
-  background: #fffefa;
+  min-height: var(--field-height);
+  border: var(--border-thin) solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface-control);
   color: var(--ink);
-  padding: 10px 12px;
+  padding: var(--space-2) var(--space-3);
 }
 .fixed-player {
   display: flex;
   align-items: center;
-  background: #efede5;
+  background: var(--surface-disabled);
 }
 .field-error {
-  margin: 6px 0 0;
-  color: #762d26;
-  font-family: "Avenir Next", "Segoe UI", sans-serif;
-  font-size: 13px;
+  margin: var(--space-2) 0 0;
+  color: var(--error-ink);
+  font-family: var(--font-body);
+  font-size: var(--type-small);
 }
 .difficulty-field {
   max-width: 440px;
-  margin-top: 20px;
+  margin-top: var(--space-5);
 }
 .start-button {
-  margin-top: 28px;
+  margin-top: var(--space-6);
   min-width: 160px;
 }
 
 .game-shell {
   max-width: 1280px;
   margin: 0 auto;
-  padding: 26px 32px 48px;
+  padding: var(--space-6) var(--space-7) var(--space-8);
 }
 .game-header {
   max-width: 1080px;
-  margin: 0 auto 32px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--line);
+  margin: 0 auto var(--space-7);
+  padding-bottom: var(--space-4);
+  border-bottom: var(--border-thin) solid var(--line);
 }
 .round-label {
   margin: 0;
   color: var(--muted);
-  font-family: "Avenir Next", "Segoe UI", sans-serif;
-  font-size: 13px;
+  font-family: var(--font-body);
+  font-size: var(--type-small);
   font-weight: 800;
   text-transform: uppercase;
 }
@@ -372,25 +405,25 @@ h2 {
   grid-template-columns: minmax(190px, 220px) minmax(280px, 600px);
   justify-content: center;
   align-items: start;
-  gap: 48px;
+  gap: var(--space-8);
   max-width: 1080px;
   margin: 0 auto;
 }
 .players-panel {
   display: grid;
-  gap: 10px;
-  padding-top: 52px;
+  gap: var(--space-3);
+  padding-top: var(--space-8);
 }
 .player-score {
-  border-left: 3px solid transparent;
-  padding: 14px 12px;
+  border-left: var(--border-player) solid transparent;
+  padding: var(--space-4) var(--space-3);
   transition:
     background-color 140ms ease,
     border-color 140ms ease;
 }
 .player-score.active {
   border-left-color: var(--green);
-  background: rgba(255, 253, 247, 0.82);
+  background: var(--surface-wash);
 }
 .player-score.mark-x .mark {
   color: var(--red);
@@ -401,18 +434,17 @@ h2 {
 .player-name-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-3);
 }
 .player-name-row .mark {
   display: grid;
   place-items: center;
   width: 38px;
   height: 38px;
-  border: 1px solid var(--line);
+  border: var(--border-thin) solid var(--line);
   background: var(--surface);
-  font-family:
-    Baskerville, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  font-size: 24px;
+  font-family: var(--font-display);
+  font-size: var(--type-subhead);
   font-weight: 700;
 }
 .player-name-row strong,
@@ -426,46 +458,45 @@ h2 {
   white-space: nowrap;
 }
 .player-name-row small {
-  margin-top: 2px;
+  margin-top: var(--space-1);
   color: var(--muted);
-  font-family: "Avenir Next", "Segoe UI", sans-serif;
-  font-size: 11px;
+  font-family: var(--font-body);
+  font-size: var(--type-label);
 }
 .player-score dl {
   display: flex;
-  gap: 14px;
-  margin: 12px 0 0 48px;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0 var(--space-8);
 }
 .player-score dl div {
   text-align: center;
 }
 .player-score dt {
   color: var(--muted);
-  font-family: "Avenir Next", "Segoe UI", sans-serif;
-  font-size: 10px;
+  font-family: var(--font-body);
+  font-size: var(--type-label);
 }
 .player-score dd {
-  margin: 2px 0 0;
-  font-size: 15px;
+  margin: var(--space-1) 0 0;
+  font-size: var(--type-body);
   font-weight: 700;
 }
 .board-column {
   width: 100%;
 }
 .turn-status {
-  min-height: 48px;
+  min-height: var(--field-height);
   display: flex;
   align-items: center;
-  margin-bottom: 14px;
-  padding: 0 4px 10px;
-  border-bottom: 1px solid var(--line);
-  font-family:
-    Baskerville, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  font-size: 24px;
+  margin-bottom: var(--space-3);
+  padding: 0 var(--space-1) var(--space-2);
+  border-bottom: var(--border-thin) solid var(--line);
+  font-family: var(--font-display);
+  font-size: var(--type-subhead);
   font-weight: 700;
 }
 .turn-status.round-ended {
-  border-bottom: 2px solid var(--green);
+  border-bottom: var(--border-strong) solid var(--green);
   color: var(--green-dark);
 }
 .board {
@@ -473,9 +504,9 @@ h2 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   width: 100%;
   aspect-ratio: 1;
-  border: 4px solid var(--green-dark);
+  border: var(--border-board) solid var(--green-dark);
   background: var(--green-dark);
-  gap: 4px;
+  gap: var(--space-1);
 }
 .board-cell {
   position: relative;
@@ -485,18 +516,17 @@ h2 {
   min-width: 44px;
   min-height: 44px;
   border: 0;
-  background: #fffdf7;
+  background: var(--surface);
   color: var(--ink);
   padding: 0;
   transition: background-color 120ms ease;
 }
 .board-cell:not(:disabled):hover {
-  background: #f1e5d0;
+  background: var(--surface-board-hover);
 }
 .board-cell span {
-  font-family:
-    Baskerville, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  font-size: 76px;
+  font-family: var(--font-display);
+  font-size: var(--type-mark);
   font-weight: 600;
   line-height: 1;
 }
@@ -507,8 +537,8 @@ h2 {
   color: var(--blue);
 }
 .board-cell.winning {
-  background: #f3dfb9;
-  box-shadow: inset 0 0 0 4px var(--green);
+  background: var(--surface-winning);
+  box-shadow: inset 0 0 0 var(--border-board) var(--green);
 }
 .board-cell:disabled {
   opacity: 1;
@@ -516,41 +546,41 @@ h2 {
 .round-actions {
   display: flex;
   justify-content: center;
-  gap: 12px;
-  margin-top: 18px;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
 }
 .round-actions button {
   min-width: 120px;
 }
 .game-note {
-  margin: 18px 0 0;
+  margin: var(--space-4) 0 0;
   color: var(--muted);
   text-align: left;
-  font-family: "Avenir Next", "Segoe UI", sans-serif;
-  font-size: 13px;
+  font-family: var(--font-body);
+  font-size: var(--type-small);
 }
 .save-progress {
-  margin: 12px 0 0;
+  margin: var(--space-3) 0 0;
   color: var(--muted);
   text-align: left;
-  font-family: "Avenir Next", "Segoe UI", sans-serif;
-  font-size: 13px;
+  font-family: var(--font-body);
+  font-size: var(--type-small);
 }
 .save-error {
-  margin-top: 12px;
-  border: 1px solid var(--red);
-  background: #fff8f6;
-  padding: 12px;
-  color: #762d26;
+  margin-top: var(--space-3);
+  border: var(--border-thin) solid var(--red);
+  background: var(--surface-error);
+  padding: var(--space-3);
+  color: var(--error-ink);
 }
 .save-error p {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
 }
 .save-error button {
-  min-height: 44px;
+  min-height: var(--control-height);
   border: 0;
   background: transparent;
-  color: #762d26;
+  color: var(--error-ink);
   font-weight: 800;
 }
 .sr-only {
@@ -563,12 +593,12 @@ h2 {
 }
 
 @media (max-width: 720px) {
+  :root {
+    --type-display: 48px;
+  }
   .shell,
   .game-shell {
-    padding: 20px 16px;
-  }
-  h1 {
-    font-size: 48px;
+    padding: var(--space-5) var(--space-4);
   }
   .home-header {
     align-items: flex-end;
@@ -578,8 +608,8 @@ h2 {
   }
   .history-row {
     grid-template-columns: 1fr auto;
-    gap: 12px;
-    padding: 14px 8px;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-2);
   }
   .history-stats {
     grid-column: 1/-1;
@@ -594,15 +624,15 @@ h2 {
   }
   .game-layout {
     grid-template-columns: 1fr;
-    gap: 14px;
+    gap: var(--space-3);
   }
   .players-panel {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
+    gap: var(--space-2);
     padding-top: 0;
   }
   .player-score {
-    padding: 8px;
+    padding: var(--space-2);
   }
   .player-name-row strong {
     max-width: 100px;
@@ -620,18 +650,19 @@ h2 {
 }
 
 @media (max-width: 420px) {
+  :root {
+    --type-display: 42px;
+    --type-mark: 60px;
+  }
   .shell,
   .game-shell {
-    padding-right: 14px;
-    padding-left: 14px;
-  }
-  h1 {
-    font-size: 42px;
+    padding-right: var(--space-3);
+    padding-left: var(--space-3);
   }
   .home-header {
     align-items: flex-start;
     flex-direction: column;
-    gap: 18px;
+    gap: var(--space-4);
   }
   .home-header .primary-button {
     max-width: none;
@@ -642,7 +673,7 @@ h2 {
   }
   .segmented-control label + label {
     border-left: 0;
-    border-top: 1px solid var(--line);
+    border-top: var(--border-thin) solid var(--line-control);
   }
   .history-row {
     grid-template-columns: 1fr;
@@ -656,21 +687,21 @@ h2 {
     grid-row: 2;
   }
   .game-header {
-    margin-bottom: 8px;
+    margin-bottom: var(--space-2);
   }
   .turn-status {
     min-height: 42px;
-    font-size: 21px;
+    font-size: var(--type-subhead);
   }
   .players-panel {
-    gap: 4px;
+    gap: var(--space-1);
   }
   .player-name-row .mark {
     width: 32px;
     height: 32px;
   }
   .board-cell span {
-    font-size: 60px;
+    font-size: var(--type-mark);
   }
   .round-actions {
     display: grid;
