@@ -412,6 +412,12 @@ export default function Home() {
     const winner = roundEnded
       ? session.players.find((player) => player.mark === session.game.winner)
       : null;
+    const roundOutcomeClass =
+      session.game.status === "won"
+        ? "round-won"
+        : session.game.status === "draw"
+          ? "round-drawn"
+          : "";
 
     return (
       <main className="game-shell">
@@ -468,14 +474,14 @@ export default function Home() {
 
           <div className="board-column">
             <div
-              className={`turn-status ${roundEnded ? "round-ended" : ""}`}
+              className={`turn-status ${roundEnded ? "round-ended" : ""} ${roundOutcomeClass}`}
               role={roundEnded ? "status" : undefined}
               aria-live="polite"
             >
               {roundEnded
                 ? winner
                   ? `${winner.name} wins Round ${session.currentRoundNumber}`
-                  : `Round ${session.currentRoundNumber} drawn`
+                  : `Round ${session.currentRoundNumber} is a draw`
                 : botThinking
                   ? `${currentPlayer?.name ?? "Computer"} is thinking…`
                   : `${currentPlayer?.name ?? "Player"}'s turn`}

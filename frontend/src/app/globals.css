@@ -158,7 +158,7 @@ h2 {
   font-family: var(--font-body);
   font-weight: 800;
 }
-.primary-button:hover {
+.primary-button:hover:not(:disabled) {
   background: var(--green-dark);
 }
 .secondary-button {
@@ -168,6 +168,12 @@ h2 {
   padding: var(--space-3) var(--space-4);
   font-family: var(--font-body);
   font-weight: 800;
+}
+.primary-button:disabled,
+.secondary-button:disabled {
+  border-color: var(--line-control);
+  background: var(--surface-disabled);
+  color: var(--ink);
 }
 .back-button,
 .text-button {
@@ -363,6 +369,10 @@ h2 {
   color: var(--ink);
   padding: var(--space-2) var(--space-3);
 }
+.field input[aria-invalid="true"],
+.field select[aria-invalid="true"] {
+  border-color: var(--red);
+}
 .fixed-player {
   display: flex;
   align-items: center;
@@ -498,8 +508,15 @@ h2 {
   font-weight: 700;
 }
 .turn-status.round-ended {
+  font-weight: 700;
+}
+.turn-status.round-won {
   border-bottom: var(--border-strong) solid var(--green);
   color: var(--green-dark);
+}
+.turn-status.round-drawn {
+  border-bottom: var(--border-strong) solid var(--line-control);
+  color: var(--ink);
 }
 .board {
   display: grid;

@@ -75,7 +75,7 @@ No third-party AI/API key is needed. Local game development can continue without
 - [x] Before styling, choose a visual direction and sketch the home and active-game screens. Make the board the primary focus; let history and setup support play.
 - [x] Define a small set of design tokens for color, type, spacing, borders, and surfaces. Use contrast, type scale, and whitespace to establish hierarchy.
 - [x] Keep color and typography restrained and intentional. Avoid starter-template decoration: generic gradients/glass, blobs, oversized marketing headings, repeated or nested card grids, arbitrary badges, and decorative icon clutter.
-- [ ] Design every real state: empty history, setup, each turn, win, draw, continue/stop, loading, and errors. Use concise, specific labels.
+- [x] Design every real state: empty history, setup, each turn, win, draw, continue/stop, loading, and errors. Use concise, specific labels.
 - [ ] Start with a narrow layout; add breakpoints only when the content needs them. Keep the board square and verify no horizontal overflow on mobile, tablet, and desktop.
 - [ ] Use semantic HTML and native controls. Give each board cell an accessible name with its row, column, and mark or empty state; make all controls reachable in logical keyboard order and operable with Enter/Space. Keep focus visible and predictable through state changes.
 - [ ] Announce turn changes, bot moves, wins/draws, round changes, and save/API errors to screen readers. Associate setup validation errors with their fields, and communicate the winning line and game state without relying on color, sound, or motion alone.
