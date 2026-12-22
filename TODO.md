@@ -64,7 +64,7 @@ No third-party AI/API key is needed. Local game development can continue without
 - [x] Validate requests on the server; reject malformed names, impossible results, invalid stats, and oversized input.
 - [x] Save completed sessions in MongoDB with timestamps, participants, mode/difficulty, each round result, and session totals. Add a newest-first history index and handle duplicate/retried saves safely.
 - [x] Configure explicit CORS origins, consistent JSON errors, and environment-based API/database URLs.
-- [ ] Test validation, saving, history order, duplicate requests, and database-unavailable behavior.
+- [x] Test validation, saving, history order, duplicate requests, and database-unavailable behavior.
 
 **Milestone:** completed sessions survive reloads; invalid requests fail clearly.
 

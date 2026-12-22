@@ -123,6 +123,38 @@ test("valid session can be saved and retried safely", async () => {
   assert.equal(body.sessions[0].id, session.id);
 });
 
+test("history is returned newest first", async () => {
+  const older = {
+    ...session,
+    id: "session-order-old",
+    startedAt: "2026-12-22T08:00:00.000Z",
+    completedAt: "2026-12-22T08:05:00.000Z",
+  };
+  const newer = {
+    ...session,
+    id: "session-order-new",
+    startedAt: "2026-12-22T09:00:00.000Z",
+    completedAt: "2026-12-22T09:05:00.000Z",
+  };
+
+  for (const value of [older, newer]) {
+    const response = await fetch(`${baseUrl}/sessions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(value),
+    });
+    assert.equal(response.status, 201);
+  }
+
+  const response = await fetch(`${baseUrl}/sessions`);
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as { sessions: SessionSummary[] };
+  const ids = body.sessions.map((value) => value.id);
+  assert.ok(
+    ids.indexOf("session-order-new") < ids.indexOf("session-order-old"),
+  );
+});
+
 test("same session id with different data is rejected", async () => {
   const conflicting = {
     ...session,
@@ -243,6 +275,13 @@ test("database outages use a service-unavailable response", async () => {
     assert.equal(response.status, 503);
     const body = (await response.json()) as { code: string };
     assert.equal(body.code, "DATABASE_UNAVAILABLE");
+
+    const listResponse = await fetch(
+      `http://127.0.0.1:${address.port}/sessions`,
+    );
+    assert.equal(listResponse.status, 503);
+    const listBody = (await listResponse.json()) as { code: string };
+    assert.equal(listBody.code, "DATABASE_UNAVAILABLE");
   } finally {
     await new Promise<void>((resolve, reject) => {
       outageServer.close((error) => (error ? reject(error) : resolve()));
