@@ -62,6 +62,8 @@
 body {
   margin: 0;
   min-height: 100vh;
+  max-width: 100%;
+  overflow-x: clip;
   background-color: var(--paper);
   background-image: repeating-linear-gradient(
     to bottom,
@@ -93,6 +95,8 @@ select:focus-visible {
 .game-shell {
   min-height: 100vh;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   padding: var(--space-8) var(--space-6);
 }
 .shell {
@@ -417,6 +421,7 @@ h2 {
   grid-template-columns: minmax(190px, 220px) minmax(280px, 600px);
   justify-content: center;
   align-items: start;
+  min-width: 0;
   gap: var(--space-8);
   max-width: 1080px;
   margin: 0 auto;
@@ -495,6 +500,7 @@ h2 {
 }
 .board-column {
   width: 100%;
+  min-width: 0;
 }
 .turn-status {
   min-height: var(--field-height);
