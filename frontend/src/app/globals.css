@@ -525,6 +525,13 @@ h2 {
   border-bottom: var(--border-strong) solid var(--line-control);
   color: var(--ink);
 }
+.winning-line-description {
+  margin: 0 0 var(--space-3);
+  color: var(--green-dark);
+  font-family: var(--font-body);
+  font-size: var(--type-small);
+  font-weight: 800;
+}
 .board {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

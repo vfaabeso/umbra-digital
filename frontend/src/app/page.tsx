@@ -52,6 +52,27 @@ function formatDate(value: string) {
   }).format(new Date(value));
 }
 
+function getWinningLineDescription(winningLine: readonly number[] | null) {
+  if (!winningLine) return "";
+  if (winningLine.every((index, position) => index === position * 3))
+    return "Winning line: left column.";
+  if (winningLine.every((index, position) => index === 1 + position * 3))
+    return "Winning line: middle column.";
+  if (winningLine.every((index, position) => index === 2 + position * 3))
+    return "Winning line: right column.";
+  if (winningLine.every((index, position) => index === position))
+    return "Winning line: top row.";
+  if (winningLine.every((index, position) => index === 3 + position))
+    return "Winning line: middle row.";
+  if (winningLine.every((index, position) => index === 6 + position))
+    return "Winning line: bottom row.";
+  if (winningLine.every((index, position) => index === position * 4))
+    return "Winning line: diagonal, top left to bottom right.";
+  if (winningLine.every((index, position) => index === 2 + position * 2))
+    return "Winning line: diagonal, top right to bottom left.";
+  return "Winning line.";
+}
+
 export default function Home() {
   const [view, setView] = useState<View>("home");
   const [history, setHistory] = useState<SessionSummary[]>([]);
@@ -69,11 +90,13 @@ export default function Home() {
   >("idle");
   const [saveError, setSaveError] = useState("");
   const [announcement, setAnnouncement] = useState("");
+  const [setupAnnouncement, setSetupAnnouncement] = useState("");
   const previousViewRef = useRef<View>("home");
   const homeTitleRef = useRef<HTMLHeadingElement>(null);
   const setupTitleRef = useRef<HTMLHeadingElement>(null);
   const turnStatusRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
+  const pendingBotAnnouncementRef = useRef("");
 
   useEffect(() => {
     setHistory(loadLocalHistory());
@@ -119,15 +142,34 @@ export default function Home() {
     const timer = window.setTimeout(() => {
       setSession((current) => {
         if (!current) return current;
+        const before = current.game.board;
         const move = applyBotSessionMove(current);
         if (!move.ok) return current;
-        setAnnouncement(`${bot.name} made a move.`);
+        const movedIndex = move.session.game.board.findIndex(
+          (cell, index) => cell !== before[index],
+        );
+        const row = Math.floor(movedIndex / 3) + 1;
+        const column = (movedIndex % 3) + 1;
+        const nextPlayer = move.session.players.find(
+          (player) => player.mark === move.session.game.currentMark,
+        );
+        const botAnnouncement = `${bot.name} placed ${bot.mark} in row ${row}, column ${column}.${nextPlayer ? ` ${nextPlayer.name}'s turn.` : ""}`;
+        pendingBotAnnouncementRef.current = botAnnouncement;
+        setAnnouncement(botAnnouncement);
         return move.session;
       });
     }, 450);
 
     return () => window.clearTimeout(timer);
   }, [session]);
+
+  useEffect(() => {
+    if (view !== "setup" || Object.keys(setupErrors).length === 0) return;
+    const firstField = setupErrors.playerOneName
+      ? document.getElementById("player-one")
+      : document.getElementById("player-two");
+    firstField?.focus();
+  }, [setupErrors, view]);
 
   useEffect(() => {
     const previousView = previousViewRef.current;
@@ -150,19 +192,26 @@ export default function Home() {
         (player) => player.mark === session.game.winner,
       );
       setAnnouncement(
-        `${winner?.name ?? "Player"} wins round ${session.currentRoundNumber}.`,
+        `${winner?.name ?? "Player"} wins round ${session.currentRoundNumber}. ${getWinningLineDescription(session.game.winningLine)}`,
       );
       window.requestAnimationFrame(() => turnStatusRef.current?.focus());
     } else if (session.game.status === "draw") {
       setAnnouncement(`Round ${session.currentRoundNumber} is a draw.`);
       window.requestAnimationFrame(() => turnStatusRef.current?.focus());
     } else if (currentPlayer) {
-      setAnnouncement(`${currentPlayer.name}'s turn.`);
+      if (pendingBotAnnouncementRef.current) {
+        pendingBotAnnouncementRef.current = "";
+      } else {
+        setAnnouncement(
+          `Round ${session.currentRoundNumber}. ${currentPlayer.name}'s turn.`,
+        );
+      }
     }
   }, [session, currentPlayer]);
 
   function openSetup() {
     setMode("local");
+    setSetupAnnouncement("");
     setPlayerOneName("");
     setPlayerTwoName("");
     setDifficulty("medium");
@@ -172,6 +221,7 @@ export default function Home() {
 
   function changeMode(nextMode: GameMode) {
     setMode(nextMode);
+    setSetupAnnouncement("");
     setSetupErrors((current) => {
       const next = { ...current };
       delete next.playerTwoName;
@@ -207,7 +257,18 @@ export default function Home() {
     }
 
     setSetupErrors(errors);
-    if (Object.keys(errors).length > 0) return;
+    if (Object.keys(errors).length > 0) {
+      const errorMessages = Object.values(errors);
+      setSetupAnnouncement(errorMessages.join(" "));
+      window.requestAnimationFrame(() => {
+        const firstField = errors.playerOneName
+          ? document.getElementById("player-one")
+          : document.getElementById("player-two");
+        firstField?.focus();
+      });
+      return;
+    }
+    setSetupAnnouncement("");
 
     const players: readonly [Player, Player] = [
       { id: crypto.randomUUID(), name: firstName, kind: "human", mark: "X" },
@@ -253,6 +314,7 @@ export default function Home() {
       if (!current) return current;
       const next = continueSession(current);
       if (!next.ok) return current;
+      setAnnouncement(`Round ${next.session.currentRoundNumber}.`);
       window.requestAnimationFrame(() => {
         boardRef.current
           ?.querySelector<HTMLButtonElement>("button:not(:disabled)")
@@ -302,15 +364,16 @@ export default function Home() {
       window.localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory));
       setHistory(nextHistory);
       setSaveStatus("saved");
+      setAnnouncement("Session saved. Returned to history.");
       setSession(null);
       setView("home");
     } catch (error) {
       setSaveStatus("error");
-      setSaveError(
+      const message =
         error instanceof Error
           ? error.message
-          : "Could not save the session. Please try again.",
-      );
+          : "Could not save the session. Please try again.";
+      setSaveError(message);
     }
   }
 
@@ -432,6 +495,9 @@ export default function Home() {
               Start game
             </button>
           </form>
+          <p className="sr-only" role="alert" aria-live="assertive">
+            {setupAnnouncement}
+          </p>
         </section>
       </main>
     );
@@ -443,6 +509,10 @@ export default function Home() {
     const winner = roundEnded
       ? session.players.find((player) => player.mark === session.game.winner)
       : null;
+    const winningLineDescription =
+      roundEnded && session.game.status === "won"
+        ? getWinningLineDescription(session.game.winningLine)
+        : "";
     const roundOutcomeClass =
       session.game.status === "won"
         ? "round-won"
@@ -507,8 +577,6 @@ export default function Home() {
             <div
               ref={turnStatusRef}
               className={`turn-status ${roundEnded ? "round-ended" : ""} ${roundOutcomeClass}`}
-              role={roundEnded ? "status" : undefined}
-              aria-live="polite"
               tabIndex={-1}
             >
               {roundEnded
@@ -551,6 +619,11 @@ export default function Home() {
                 );
               })}
             </div>
+            {winningLineDescription && (
+              <p className="winning-line-description">
+                {winningLineDescription}
+              </p>
+            )}
 
             {roundEnded ? (
               <div className="round-actions">
@@ -614,6 +687,10 @@ export default function Home() {
             Start new game
           </button>
         </header>
+
+        <p className="sr-only" aria-live="polite">
+          {announcement}
+        </p>
 
         {historyLoading ? (
           <div className="history-state" role="status">
