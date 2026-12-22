@@ -138,8 +138,30 @@ export default function Home() {
   }, [session, currentPlayer]);
 
   function openSetup() {
+    setMode("local");
+    setPlayerOneName("");
+    setPlayerTwoName("");
+    setDifficulty("medium");
     setSetupErrors({});
     setView("setup");
+  }
+
+  function changeMode(nextMode: GameMode) {
+    setMode(nextMode);
+    setSetupErrors((current) => {
+      const next = { ...current };
+      delete next.playerTwoName;
+      return next;
+    });
+  }
+
+  function clearSetupError(field: "playerOneName" | "playerTwoName") {
+    setSetupErrors((current) => {
+      if (!current[field]) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
   }
 
   function startGame(event: React.FormEvent<HTMLFormElement>) {
@@ -266,7 +288,7 @@ export default function Home() {
                     name="mode"
                     value="local"
                     checked={mode === "local"}
-                    onChange={() => setMode("local")}
+                    onChange={() => changeMode("local")}
                   />
                   <span>Two players</span>
                 </label>
@@ -276,7 +298,7 @@ export default function Home() {
                     name="mode"
                     value="computer"
                     checked={mode === "computer"}
-                    onChange={() => setMode("computer")}
+                    onChange={() => changeMode("computer")}
                   />
                   <span>Vs computer</span>
                 </label>
@@ -289,13 +311,16 @@ export default function Home() {
                 <input
                   id="player-one"
                   value={playerOneName}
-                  onChange={(event) => setPlayerOneName(event.target.value)}
+                  onChange={(event) => {
+                    setPlayerOneName(event.target.value);
+                    clearSetupError("playerOneName");
+                  }}
                   aria-invalid={Boolean(setupErrors.playerOneName)}
                   aria-describedby={
                     setupErrors.playerOneName ? "player-one-error" : undefined
                   }
                   autoComplete="name"
-                  maxLength={25}
+                  maxLength={24}
                 />
                 {setupErrors.playerOneName && (
                   <p id="player-one-error" className="field-error">
@@ -310,13 +335,16 @@ export default function Home() {
                   <input
                     id="player-two"
                     value={playerTwoName}
-                    onChange={(event) => setPlayerTwoName(event.target.value)}
+                    onChange={(event) => {
+                      setPlayerTwoName(event.target.value);
+                      clearSetupError("playerTwoName");
+                    }}
                     aria-invalid={Boolean(setupErrors.playerTwoName)}
                     aria-describedby={
                       setupErrors.playerTwoName ? "player-two-error" : undefined
                     }
                     autoComplete="name"
-                    maxLength={25}
+                    maxLength={24}
                   />
                   {setupErrors.playerTwoName && (
                     <p id="player-two-error" className="field-error">
