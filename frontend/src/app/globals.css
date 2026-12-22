@@ -725,7 +725,7 @@ h2 {
     margin-bottom: var(--space-2);
   }
   .turn-status {
-    min-height: 42px;
+    min-height: 44px;
     font-size: var(--type-subhead);
   }
   .players-panel {
