@@ -605,6 +605,61 @@ test("bot session move uses shared session rules and rejects human turns", () =>
   }
 });
 
+test("difficult bot breaks remaining ties with the lowest cell index", () => {
+  const state = getReachableStates().find((candidateState) => {
+    if (candidateState.status !== "in-progress") {
+      return false;
+    }
+
+    const botMark = candidateState.currentMark;
+    const opponentMark = botMark === "X" ? "O" : "X";
+    if (
+      getWinningMoves(candidateState, botMark).length > 0 ||
+      getWinningMoves(candidateState, opponentMark).length > 0
+    ) {
+      return false;
+    }
+
+    const bestMoves = getLegalMoves(candidateState).filter(
+      (move) =>
+        getOutcomeAfterMove(candidateState, move, botMark) ===
+        Math.max(
+          ...getLegalMoves(candidateState).map((candidateMove) =>
+            getOutcomeAfterMove(candidateState, candidateMove, botMark),
+          ),
+        ),
+    );
+
+    return (
+      bestMoves.length > 1 &&
+      bestMoves.every((move) => ![0, 2, 4, 6, 8].includes(move)) &&
+      bestMoves.every((move) => {
+        const result = applyMove(candidateState, move);
+        return (
+          result.ok &&
+          getForkMoves(result.state, botMark).length === 0 &&
+          getForkMoves(result.state, opponentMark).length === 0
+        );
+      })
+    );
+  });
+
+  assert.notEqual(state, undefined);
+  if (state !== undefined) {
+    const bestMoves = getLegalMoves(state).filter(
+      (move) =>
+        getOutcomeAfterMove(state, move, state.currentMark) ===
+        Math.max(
+          ...getLegalMoves(state).map((candidateMove) =>
+            getOutcomeAfterMove(state, candidateMove, state.currentMark),
+          ),
+        ),
+    );
+
+    assert.equal(getDifficultMove(state), bestMoves[0]);
+  }
+});
+
 test("difficult bot chooses a forcing reply against multiple fork threats", () => {
   const state = getReachableStates().find((candidateState) => {
     if (candidateState.status !== "in-progress") {
