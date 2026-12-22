@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { AddressInfo } from "node:net";
+import { readApiConfig } from "./config.js";
 import { createApp } from "./index.js";
 import type { SessionStore } from "./persistence.js";
 import type { SessionSummary } from "./validation.js";
@@ -69,6 +70,33 @@ test("health endpoint responds successfully", async () => {
   const response = await fetch(`${baseUrl}/health`);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { status: "ok" });
+});
+
+test("configured origin is allowed", async () => {
+  const response = await fetch(`${baseUrl}/health`, {
+    headers: { Origin: "http://localhost:3000" },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(
+    response.headers.get("access-control-allow-origin"),
+    "http://localhost:3000",
+  );
+});
+
+test("unconfigured origin is rejected with JSON", async () => {
+  const response = await fetch(`${baseUrl}/health`, {
+    headers: { Origin: "https://not-approved.example" },
+  });
+  assert.equal(response.status, 403);
+  const body = (await response.json()) as { code: string };
+  assert.equal(body.code, "CORS_FORBIDDEN");
+});
+
+test("production configuration requires MongoDB URI", () => {
+  assert.throws(
+    () => readApiConfig({ NODE_ENV: "production" }),
+    /MONGODB_URI is required in production/,
+  );
 });
 
 test("valid session can be saved and retried safely", async () => {

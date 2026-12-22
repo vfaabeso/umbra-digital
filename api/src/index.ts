@@ -1,6 +1,7 @@
 import "dotenv/config";
 import cors from "cors";
 import express, { type ErrorRequestHandler } from "express";
+import { readApiConfig } from "./config.js";
 import { MongoSessionStore, type SessionStore } from "./persistence.js";
 import { validateSession } from "./validation.js";
 
@@ -20,24 +21,25 @@ function isDatabaseUnavailable(error: unknown): boolean {
 
 export function createApp(options: ApiOptions = {}): express.Express {
   const app = express();
-  const uri =
-    process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017/umbra_tic_tac_toe";
-  const store = options.store ?? new MongoSessionStore(uri);
-
-  const allowedOrigins = (
-    process.env.FRONTEND_ORIGIN ?? "http://localhost:3000"
-  )
-    .split(",")
-    .map((origin) => origin.trim())
-    .filter(Boolean);
+  const config = readApiConfig(process.env);
+  const store = options.store ?? new MongoSessionStore(config.mongoUri);
+  const allowedOrigins = config.frontendOrigins;
 
   app.use(
     cors({
+      methods: ["GET", "POST", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "Accept"],
       origin(origin, callback) {
-        if (!origin || allowedOrigins.includes(origin)) {
+        if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ""))) {
           callback(null, true);
         } else {
-          callback(new Error("Origin is not allowed by CORS."));
+          const error = new Error("Origin is not allowed by CORS.") as Error & {
+            status: number;
+            code: string;
+          };
+          error.status = 403;
+          error.code = "CORS_FORBIDDEN";
+          callback(error);
         }
       },
     }),
@@ -122,8 +124,8 @@ export function createApp(options: ApiOptions = {}): express.Express {
     if (
       typeof error === "object" &&
       error !== null &&
-      "status" in error &&
-      error.status === 403
+      (("code" in error && error.code === "CORS_FORBIDDEN") ||
+        ("status" in error && error.status === 403))
     ) {
       response.status(403).json({
         error: "Origin is not allowed by CORS.",
@@ -147,8 +149,8 @@ export function createApp(options: ApiOptions = {}): express.Express {
 
 if (process.env.NODE_ENV !== "test") {
   const app = createApp();
-  const port = Number(process.env.PORT ?? 4000);
-  app.listen(port, () => {
-    console.log(`API listening on http://localhost:${port}`);
+  const config = readApiConfig(process.env);
+  app.listen(config.port, () => {
+    console.log(`API listening on http://localhost:${config.port}`);
   });
 }
