@@ -7,7 +7,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/lib/game/engine.test.ts"
+    "test": "tsx --test src/lib/game/*.test.ts"
   },
   "dependencies": {
     "next": "^16.5.3",

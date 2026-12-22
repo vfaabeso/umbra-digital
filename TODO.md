@@ -39,7 +39,7 @@ No third-party AI/API key is needed. Local game development can continue without
 
 ### 2. Add the three bot levels
 
-- [ ] **Easy:** pick a random legal move.
+- [x] **Easy:** pick a random legal move.
 - [ ] **Medium:** take an immediate win, block an immediate loss, then prefer center and corners; choose randomly among comparable legal moves.
 - [ ] **Difficult:** use this priority order: win, block, create a fork, prevent a fork, center, opposite corner, any corner, then an edge. If the opponent threatens forks in multiple squares, force a defensive reply or neutralize the forks while creating a threat.
 - [ ] Opening guidance is only a starting preference: as the second player, answer a corner with center and center with a corner. Apply tactical priorities on every later turn.
