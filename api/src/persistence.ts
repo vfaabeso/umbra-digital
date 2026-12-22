@@ -1,12 +1,31 @@
 import { MongoClient, type Collection, type Db } from "mongodb";
 import type { SessionSummary } from "./validation.js";
 
+export type SessionSaveResult =
+  | { status: "saved"; session: SessionSummary }
+  | { status: "duplicate"; session: SessionSummary }
+  | { status: "conflict"; session: SessionSummary };
+
 export type SessionStore = {
-  save(
-    session: SessionSummary,
-  ): Promise<{ session: SessionSummary; duplicate: boolean }>;
+  save(session: SessionSummary): Promise<SessionSaveResult>;
   list(): Promise<SessionSummary[]>;
 };
+
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
+  }
+  if (typeof value === "object" && value !== null) {
+    const record = value as Record<string, unknown>;
+    const keys = Object.keys(record)
+      .filter((key) => key !== "_id")
+      .sort();
+    return `{${keys
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
 
 export class MongoSessionStore implements SessionStore {
   private client: MongoClient | null = null;
@@ -31,13 +50,11 @@ export class MongoSessionStore implements SessionStore {
     return this.collection;
   }
 
-  async save(
-    session: SessionSummary,
-  ): Promise<{ session: SessionSummary; duplicate: boolean }> {
+  async save(session: SessionSummary): Promise<SessionSaveResult> {
     const collection = await this.getCollection();
     try {
       await collection.insertOne(session);
-      return { session, duplicate: false };
+      return { status: "saved", session };
     } catch (error) {
       if (
         typeof error === "object" &&
@@ -46,7 +63,12 @@ export class MongoSessionStore implements SessionStore {
         error.code === 11000
       ) {
         const existing = await collection.findOne({ id: session.id });
-        if (existing) return { session: existing, duplicate: true };
+        if (existing) {
+          const matches = canonicalJson(existing) === canonicalJson(session);
+          return matches
+            ? { status: "duplicate", session: existing }
+            : { status: "conflict", session: existing };
+        }
       }
       throw error;
     }

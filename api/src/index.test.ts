@@ -37,9 +37,14 @@ before(async () => {
   const store: SessionStore = {
     async save(value) {
       const existing = stored.get(value.id);
-      if (existing) return { session: existing, duplicate: true };
+      if (existing) {
+        const matches = JSON.stringify(existing) === JSON.stringify(value);
+        return matches
+          ? { status: "duplicate", session: existing }
+          : { status: "conflict", session: existing };
+      }
       stored.set(value.id, value);
-      return { session: value, duplicate: false };
+      return { status: "saved", session: value };
     },
     async list() {
       return [...stored.values()].sort((a, b) =>
@@ -88,6 +93,33 @@ test("valid session can be saved and retried safely", async () => {
   const body = (await list.json()) as { sessions: SessionSummary[] };
   assert.equal(body.sessions.length, 1);
   assert.equal(body.sessions[0].id, session.id);
+});
+
+test("same session id with different data is rejected", async () => {
+  const conflicting = {
+    ...session,
+    id: "session-conflict",
+    completedAt: "2026-12-22T11:00:00.000Z",
+  };
+
+  const original = await fetch(`${baseUrl}/sessions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(conflicting),
+  });
+  assert.equal(original.status, 201);
+
+  const conflict = await fetch(`${baseUrl}/sessions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      ...conflicting,
+      completedAt: "2026-12-22T12:00:00.000Z",
+    }),
+  });
+  assert.equal(conflict.status, 409);
+  const body = (await conflict.json()) as { code: string };
+  assert.equal(body.code, "SESSION_ID_CONFLICT");
 });
 
 test("malformed scores are rejected consistently", async () => {

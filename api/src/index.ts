@@ -59,9 +59,17 @@ export function createApp(options: ApiOptions = {}): express.Express {
 
     try {
       const saved = await store.save(result.value);
-      response.status(saved.duplicate ? 200 : 201).json({
+      if (saved.status === "conflict") {
+        response.status(409).json({
+          error: "A different session is already stored with this id.",
+          code: "SESSION_ID_CONFLICT",
+        });
+        return;
+      }
+
+      response.status(saved.status === "saved" ? 201 : 200).json({
         session: saved.session,
-        duplicate: saved.duplicate,
+        duplicate: saved.status === "duplicate",
       });
     } catch (error) {
       next(error);
