@@ -81,7 +81,7 @@ No third-party AI/API key is needed. Local game development can continue without
 - [x] Announce turn changes, bot moves, wins/draws, round changes, and save/API errors to screen readers. Associate setup validation errors with their fields, and communicate the winning line and game state without relying on color, sound, or motion alone.
 - [x] Target WCAG 2.2 AA contrast: at least 4.5:1 for normal text, 3:1 for large text, and 3:1 for meaningful control boundaries and indicators. Ensure focus indicators are clearly visible against adjacent colors.
 - [x] Verify the layout reflows without clipping or horizontal scrolling at 320 CSS pixels and at 200% zoom. Make interactive targets at least 44x44 CSS pixels where practical.
-- [ ] Keep animation brief and functional; respect `prefers-reduced-motion`, and ensure motion is never required to understand game state.
+- [x] Keep animation brief and functional; respect `prefers-reduced-motion`, and ensure motion is never required to understand game state.
 - [ ] Capture mobile and desktop screenshots of key states. Apply a quick “squint test”: the board, turn, score, and next action should stand out in that order.
 
 **Milestone:** the interface feels made for this game and remains clear across screen sizes and input methods.
