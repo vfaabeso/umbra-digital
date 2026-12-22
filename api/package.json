@@ -6,13 +6,15 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
+    "test": "NODE_ENV=test node --import tsx --test src/*.test.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "cors": "^2.8.5",
     "dotenv": "^16.6.1",
-    "express": "^5.3.0"
+    "express": "^5.3.0",
+    "mongodb": "^8.0.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",

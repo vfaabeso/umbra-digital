@@ -1,17 +1,120 @@
 import "dotenv/config";
 import cors from "cors";
-import express from "express";
+import express, { type ErrorRequestHandler } from "express";
+import { MongoSessionStore, type SessionStore } from "./persistence.js";
+import { validateSession } from "./validation.js";
 
-const app = express();
-const port = Number(process.env.PORT ?? 4000);
+export type ApiOptions = {
+  store?: SessionStore;
+};
 
-app.use(cors({ origin: process.env.FRONTEND_ORIGIN ?? "http://localhost:3000" }));
-app.use(express.json());
+function isDatabaseUnavailable(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const text = `${error.name} ${error.message}`.toLowerCase();
+  return (
+    text.includes("mongo") ||
+    text.includes("server selection") ||
+    text.includes("topology")
+  );
+}
 
-app.get("/health", (_request, response) => {
-  response.json({ status: "ok" });
-});
+export function createApp(options: ApiOptions = {}): express.Express {
+  const app = express();
+  const uri =
+    process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017/umbra_tic_tac_toe";
+  const store = options.store ?? new MongoSessionStore(uri);
 
-app.listen(port, () => {
-  console.log(`API listening on http://localhost:${port}`);
-});
+  const allowedOrigins = (
+    process.env.FRONTEND_ORIGIN ?? "http://localhost:3000"
+  )
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  app.use(
+    cors({
+      origin(origin, callback) {
+        if (!origin || allowedOrigins.includes(origin)) {
+          callback(null, true);
+        } else {
+          callback(new Error("Origin is not allowed by CORS."));
+        }
+      },
+    }),
+  );
+  app.use(express.json({ limit: "64kb" }));
+
+  app.get("/health", (_request, response) => {
+    response.json({ status: "ok" });
+  });
+
+  app.post("/sessions", async (request, response, next) => {
+    const result = validateSession(request.body);
+    if (!result.ok) {
+      response
+        .status(400)
+        .json({ error: result.error, code: "VALIDATION_ERROR" });
+      return;
+    }
+
+    try {
+      const saved = await store.save(result.value);
+      response.status(saved.duplicate ? 200 : 201).json({
+        session: saved.session,
+        duplicate: saved.duplicate,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/sessions", async (_request, response, next) => {
+    try {
+      const sessions = await store.list();
+      response.json({ sessions });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.use((_request, response) => {
+    response
+      .status(404)
+      .json({ error: "Endpoint not found.", code: "NOT_FOUND" });
+  });
+
+  const errorHandler: ErrorRequestHandler = (
+    error,
+    _request,
+    response,
+    next,
+  ) => {
+    void next;
+    if (error instanceof SyntaxError) {
+      response.status(400).json({
+        error: "Request body contains invalid JSON.",
+        code: "INVALID_JSON",
+      });
+      return;
+    }
+
+    const status = isDatabaseUnavailable(error) ? 503 : 500;
+    const code = status === 503 ? "DATABASE_UNAVAILABLE" : "INTERNAL_ERROR";
+    const message =
+      status === 503
+        ? "The database is temporarily unavailable. Please try again."
+        : "The server could not complete the request.";
+    response.status(status).json({ error: message, code });
+  };
+  app.use(errorHandler);
+
+  return app;
+}
+
+if (process.env.NODE_ENV !== "test") {
+  const app = createApp();
+  const port = Number(process.env.PORT ?? 4000);
+  app.listen(port, () => {
+    console.log(`API listening on http://localhost:${port}`);
+  });
+}

@@ -28,8 +28,10 @@ function loadLocalHistory(): SessionSummary[] {
   }
 }
 
-function getSessionSummary(session: SessionState): SessionSummary {
-  const now = new Date().toISOString();
+function getSessionSummary(
+  session: SessionState,
+  startedAt: string,
+): SessionSummary {
   return {
     id: crypto.randomUUID(),
     players: session.players,
@@ -37,8 +39,8 @@ function getSessionSummary(session: SessionState): SessionSummary {
     difficulty: session.difficulty,
     rounds: session.rounds,
     score: session.score,
-    startedAt: now,
-    completedAt: now,
+    startedAt,
+    completedAt: new Date().toISOString(),
   };
 }
 
@@ -61,6 +63,7 @@ export default function Home() {
   const [difficulty, setDifficulty] = useState<BotDifficulty>("medium");
   const [setupErrors, setSetupErrors] = useState<Record<string, string>>({});
   const [session, setSession] = useState<SessionState | null>(null);
+  const [sessionStartedAt, setSessionStartedAt] = useState("");
   const [saveStatus, setSaveStatus] = useState<
     "idle" | "saving" | "error" | "saved"
   >("idle");
@@ -197,6 +200,7 @@ export default function Home() {
           },
     ];
 
+    setSessionStartedAt(new Date().toISOString());
     setSession(
       createSessionState(
         players,
@@ -233,7 +237,10 @@ export default function Home() {
     if (!session || saveStatus === "saving") return;
     setSaveStatus("saving");
     setSaveError("");
-    const summary = getSessionSummary(session);
+    const summary = getSessionSummary(
+      session,
+      sessionStartedAt || new Date().toISOString(),
+    );
 
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL;
