@@ -29,7 +29,8 @@
   --type-body: 16px;
   --type-subhead: 20px;
   --type-section: 25px;
-  --type-display: 62px;
+  --type-display: 52px;
+  --type-form-title: 44px;
   --type-mark: 76px;
   --space-1: 4px;
   --space-2: 8px;
@@ -288,6 +289,7 @@ h2 {
   padding: clamp(var(--space-6), 5vw, var(--space-8));
 }
 .setup-panel h1 {
+  font-size: var(--type-form-title);
   margin-bottom: var(--space-7);
 }
 .setup-panel .back-button {
@@ -595,6 +597,7 @@ h2 {
 @media (max-width: 720px) {
   :root {
     --type-display: 48px;
+    --type-form-title: 38px;
   }
   .shell,
   .game-shell {
@@ -651,7 +654,8 @@ h2 {
 
 @media (max-width: 420px) {
   :root {
-    --type-display: 42px;
+    --type-display: 38px;
+    --type-form-title: 34px;
     --type-mark: 60px;
   }
   .shell,
