@@ -15,19 +15,23 @@ Build and deploy a polished Tic-Tac-Toe web app with local two-player and single
 
 ## User Setup & External Dependencies
 
-- [x] Provision a MongoDB database for deployment and keep its connection URI/credentials private. Set `MONGODB_URI` in the local API environment and Render's environment settings; never commit or paste the real value into chat.
+- [ ] Provision a MongoDB database for deployment and keep its connection URI/credentials private. Set `MONGODB_URI` in the local API environment and Render's environment settings; never commit or paste the real value into chat.
 - [ ] Ensure access to the personal GitHub account/repository and authorize Render and Vercel to deploy it. The submission repository must be public.
 - [ ] Once deployed URLs are available, set `NEXT_PUBLIC_API_URL` in Vercel and `FRONTEND_ORIGIN` in Render to the corresponding production URLs; verify CORS and a saved session end to end.
 - [ ] Enter secrets directly in local `.env` files or hosting dashboards. The committed `.env.example` files must contain placeholders only.
 
 No third-party AI/API key is needed. Local game development can continue without deployment credentials; MongoDB and hosting access are needed for production verification and release.
 
+## Progress Tracking
+
+- When a checklist task is implemented and its relevant checks pass, suggest that I mark that specific item complete. Do not check it off automatically.
+
 ## Build Order
 
 ### 1. Set up and implement the game rules
 
-- [ ] Scaffold the Next.js frontend and Express API in TypeScript. Add Tailwind, environment configuration, and `.env.example` files; never commit secrets.
-- [ ] Define types for the board, marks, players, game state, mode, bot difficulty, rounds, and session summaries.
+- [x] Scaffold the Next.js frontend and Express API in TypeScript. Add Tailwind, environment configuration, and `.env.example` files; never commit secrets.
+- [x] Define types for the board, marks, players, game state, mode, bot difficulty, rounds, and session summaries.
 - [ ] Put move validation, win/draw detection, winning-line data, turn changes, and score updates in a pure game module. Keep the first-player alternation there too.
 - [ ] Test all eight winning lines, draws, illegal moves, completed-board moves, scoring, and starter alternation.
 
