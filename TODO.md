@@ -79,7 +79,7 @@ No third-party AI/API key is needed. Local game development can continue without
 - [x] Start with a narrow layout; add breakpoints only when the content needs them. Keep the board square and verify no horizontal overflow on mobile, tablet, and desktop.
 - [x] Use semantic HTML and native controls. Give each board cell an accessible name with its row, column, and mark or empty state; make all controls reachable in logical keyboard order and operable with Enter/Space. Keep focus visible and predictable through state changes.
 - [x] Announce turn changes, bot moves, wins/draws, round changes, and save/API errors to screen readers. Associate setup validation errors with their fields, and communicate the winning line and game state without relying on color, sound, or motion alone.
-- [ ] Target WCAG 2.2 AA contrast: at least 4.5:1 for normal text, 3:1 for large text, and 3:1 for meaningful control boundaries and indicators. Ensure focus indicators are clearly visible against adjacent colors.
+- [x] Target WCAG 2.2 AA contrast: at least 4.5:1 for normal text, 3:1 for large text, and 3:1 for meaningful control boundaries and indicators. Ensure focus indicators are clearly visible against adjacent colors.
 - [ ] Verify the layout reflows without clipping or horizontal scrolling at 320 CSS pixels and at 200% zoom. Make interactive targets at least 44x44 CSS pixels where practical.
 - [ ] Keep animation brief and functional; respect `prefers-reduced-motion`, and ensure motion is never required to understand game state.
 - [ ] Capture mobile and desktop screenshots of key states. Apply a quick “squint test”: the board, turn, score, and next action should stand out in that order.
