@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { getDifficultMove, getEasyMove, getMediumMove } from "./bot";
-import { applyMove, createInitialGameState, getLegalMoves } from "./engine";
+import {
+  applyBotSessionMove,
+  getBotMove,
+  getDifficultMove,
+  getEasyMove,
+  getMediumMove,
+} from "./bot";
+import {
+  applyMove,
+  createInitialGameState,
+  createSessionState,
+  getLegalMoves,
+} from "./engine";
 import type { CellIndex, GameState, Mark } from "./types";
 
 type TestOutcome = -1 | 0 | 1;
@@ -540,6 +551,57 @@ test("difficult bot handles positions with multiple opponent fork replies", () =
         ),
       );
     }
+  }
+});
+
+test("bot dispatcher selects the requested difficulty", () => {
+  const state = playMoves([0, 3, 1, 4]);
+
+  assert.equal(
+    getBotMove(state, "easy", () => 0),
+    getEasyMove(state, () => 0),
+  );
+  assert.equal(getBotMove(state, "medium"), getMediumMove(state));
+  assert.equal(getBotMove(state, "difficult"), getDifficultMove(state));
+});
+
+test("bot session move uses shared session rules and rejects human turns", () => {
+  const human = {
+    id: "human",
+    name: "Human",
+    kind: "human",
+    mark: "X",
+  } as const;
+  const bot = {
+    id: "bot",
+    name: "Computer",
+    kind: "bot",
+    mark: "O",
+  } as const;
+  const session = createSessionState([human, bot], "computer", "medium");
+
+  assert.deepEqual(applyBotSessionMove(session), {
+    ok: false,
+    reason: "not-bot-turn",
+  });
+
+  const humanMove = applyMove(session.game, 0);
+  assert.equal(humanMove.ok, true);
+  if (!humanMove.ok) {
+    return;
+  }
+  const botTurn = {
+    ...session,
+    game: humanMove.state,
+  };
+  const botMove = applyBotSessionMove(botTurn);
+  assert.equal(botMove.ok, true);
+  if (botMove.ok) {
+    assert.equal(
+      botMove.session.game.board.some((cell) => cell === "O"),
+      true,
+    );
+    assert.equal(botMove.session.game.currentMark, "X");
   }
 });
 

@@ -28,7 +28,9 @@ export const WINNING_LINES = [
 export type MoveRejectionReason =
   | "invalid-index"
   | "cell-occupied"
-  | "round-complete";
+  | "round-complete"
+  | "not-bot-turn"
+  | "difficulty-missing";
 
 export type MoveResult =
   | { ok: true; state: GameState }
@@ -203,9 +205,7 @@ export function applySessionMove(
   }
 
   const result: RoundSummary["result"] =
-    winner === null
-      ? { kind: "draw" }
-      : { kind: "win", winnerId: winner.id };
+    winner === null ? { kind: "draw" } : { kind: "win", winnerId: winner.id };
   const round: RoundSummary = {
     roundNumber: session.currentRoundNumber,
     startingPlayerId: session.startingPlayerId,

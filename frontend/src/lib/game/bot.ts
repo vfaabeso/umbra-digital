@@ -1,5 +1,11 @@
-import { applyMove, getLegalMoves } from "./engine";
-import type { CellIndex, GameState } from "./types";
+import { applyMove, applySessionMove, getLegalMoves } from "./engine";
+import type { SessionMoveResult } from "./engine";
+import type {
+  BotDifficulty,
+  CellIndex,
+  GameState,
+  SessionState,
+} from "./types";
 
 function otherMark(mark: "X" | "O"): "X" | "O" {
   return mark === "X" ? "O" : "X";
@@ -368,4 +374,51 @@ export function getDifficultMove(state: GameState): CellIndex | null {
   }
 
   return candidates[0];
+}
+
+export function getBotMove(
+  state: GameState,
+  difficulty: BotDifficulty,
+  random: () => number = Math.random,
+): CellIndex | null {
+  if (difficulty === "easy") {
+    return getEasyMove(state, random);
+  }
+
+  if (difficulty === "medium") {
+    return getMediumMove(state, random);
+  }
+
+  return getDifficultMove(state);
+}
+
+export function applyBotSessionMove(session: SessionState): SessionMoveResult {
+  const bot = session.players.find(
+    (player) =>
+      player.kind === "bot" && player.mark === session.game.currentMark,
+  );
+
+  if (bot === undefined) {
+    return {
+      ok: false,
+      reason: "not-bot-turn",
+    };
+  }
+
+  if (session.difficulty === null) {
+    return {
+      ok: false,
+      reason: "difficulty-missing",
+    };
+  }
+
+  const move = getBotMove(session.game, session.difficulty);
+  if (move === null) {
+    return {
+      ok: false,
+      reason: "round-complete",
+    };
+  }
+
+  return applySessionMove(session, move);
 }
