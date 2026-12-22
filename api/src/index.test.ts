@@ -109,6 +109,58 @@ test("malformed scores are rejected consistently", async () => {
   assert.equal(body.code, "VALIDATION_ERROR");
 });
 
+test("malformed participant names are rejected", async () => {
+  const invalid = {
+    ...session,
+    id: "session-malformed-name",
+    players: [
+      { id: "player-1", name: "Ada\u0007", kind: "human", mark: "X" },
+      { id: "player-2", name: "Grace", kind: "human", mark: "O" },
+    ],
+  };
+  const response = await fetch(`${baseUrl}/sessions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(invalid),
+  });
+  assert.equal(response.status, 400);
+  const body = (await response.json()) as { code: string };
+  assert.equal(body.code, "VALIDATION_ERROR");
+});
+
+test("impossible round winners are rejected", async () => {
+  const invalid = {
+    ...session,
+    id: "session-impossible-winner",
+    rounds: [
+      {
+        roundNumber: 1,
+        startingPlayerId: "player-1",
+        result: { kind: "win", winnerId: "unknown-player" },
+      },
+    ],
+  };
+  const response = await fetch(`${baseUrl}/sessions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(invalid),
+  });
+  assert.equal(response.status, 400);
+  const body = (await response.json()) as { code: string };
+  assert.equal(body.code, "VALIDATION_ERROR");
+});
+
+test("oversized JSON bodies are rejected", async () => {
+  const response = await fetch(`${baseUrl}/sessions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ padding: "x".repeat(70_000) }),
+  });
+  assert.equal(response.status, 413);
+  const body = (await response.json()) as { code: string };
+  assert.equal(body.code, "PAYLOAD_TOO_LARGE");
+});
+
 test("database outages use a service-unavailable response", async () => {
   const store: SessionStore = {
     async save() {

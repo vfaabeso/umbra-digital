@@ -81,11 +81,13 @@ export function validateSession(value: unknown): ValidationResult {
     if (
       typeof player.name !== "string" ||
       player.name.trim().length < 1 ||
-      player.name.trim().length > 24
+      player.name.trim().length > 24 ||
+      /[\u0000-\u001F\u007F]/.test(player.name)
     ) {
       return {
         ok: false,
-        error: "Participant names must contain 1 to 24 characters.",
+        error:
+          "Participant names must contain 1 to 24 characters and no control characters.",
       };
     }
     if (player.kind !== "human" && player.kind !== "bot") {

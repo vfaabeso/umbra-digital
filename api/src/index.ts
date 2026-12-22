@@ -98,6 +98,32 @@ export function createApp(options: ApiOptions = {}): express.Express {
       return;
     }
 
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "status" in error &&
+      error.status === 413
+    ) {
+      response.status(413).json({
+        error: "Request body exceeds the 64 KB limit.",
+        code: "PAYLOAD_TOO_LARGE",
+      });
+      return;
+    }
+
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "status" in error &&
+      error.status === 403
+    ) {
+      response.status(403).json({
+        error: "Origin is not allowed by CORS.",
+        code: "CORS_FORBIDDEN",
+      });
+      return;
+    }
+
     const status = isDatabaseUnavailable(error) ? 503 : 500;
     const code = status === 503 ? "DATABASE_UNAVAILABLE" : "INTERNAL_ERROR";
     const message =
