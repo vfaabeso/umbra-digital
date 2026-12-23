@@ -1,5 +1,5 @@
 import { MongoClient, type Collection, type Db } from "mongodb";
-import type { SessionRecord, SessionState } from "./game.js";
+import type { SessionListItem, SessionRecord, SessionState } from "./game.js";
 import type { SessionSummary } from "./validation.js";
 
 export type SessionStore = {
@@ -7,7 +7,8 @@ export type SessionStore = {
   get(id: string): Promise<SessionRecord | null>;
   update(id: string, session: SessionRecord): Promise<SessionRecord>;
   complete(id: string, session: SessionRecord): Promise<SessionSummary>;
-  listCompleted(): Promise<SessionSummary[]>;
+  listAll(): Promise<SessionListItem[]>;
+  delete(id: string): Promise<boolean>;
 };
 
 function toSummary(session: SessionRecord): SessionSummary {
@@ -69,19 +70,33 @@ export class MongoSessionStore implements SessionStore {
     return toSummary(updated);
   }
 
-  async listCompleted(): Promise<SessionSummary[]> {
+  async listAll(): Promise<SessionListItem[]> {
     const collection = await this.getCollection();
     const sessions = await collection
-      .find({
-        $or: [
-          { status: "completed" },
-          { status: { $exists: false }, completedAt: { $ne: null } },
-        ],
-      })
-      .sort({ completedAt: -1 })
+      .find({})
+      .sort({ updatedAt: -1, completedAt: -1 })
       .limit(1000)
       .toArray();
-    return sessions.map(toSummary);
+    return sessions.map((session) => {
+      const status = session.status === "in-progress" ? "in-progress" : "completed";
+      return {
+        id: session.id,
+        players: session.players,
+        mode: session.mode,
+        difficulty: session.difficulty,
+        rounds: session.rounds,
+        score: session.score,
+        startedAt: session.startedAt,
+        updatedAt: session.updatedAt ?? session.completedAt ?? session.startedAt,
+        completedAt: status === "completed" ? session.completedAt : null,
+        status,
+      };
+    });
+  }
+
+  async delete(id: string): Promise<boolean> {
+    const result = await (await this.getCollection()).deleteOne({ id });
+    return result.deletedCount === 1;
   }
 
   async close(): Promise<void> {

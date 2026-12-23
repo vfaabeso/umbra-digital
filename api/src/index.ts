@@ -43,7 +43,7 @@ export function createApp(options: ApiOptions = {}): express.Express {
 
   app.use(
     cors({
-      methods: ["GET", "POST", "OPTIONS"],
+      methods: ["GET", "POST", "DELETE", "OPTIONS"],
       allowedHeaders: ["Content-Type", "Accept"],
       origin(origin, callback) {
         if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ""))) {
@@ -97,7 +97,7 @@ export function createApp(options: ApiOptions = {}): express.Express {
 
   app.get("/sessions", async (_request, response, next) => {
     try {
-      response.json({ sessions: await store.listCompleted() });
+      response.json({ sessions: await store.listAll() });
     } catch (error) {
       next(error);
     }
@@ -111,6 +111,19 @@ export function createApp(options: ApiOptions = {}): express.Express {
         return;
       }
       response.json({ session });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/sessions/:id", async (request, response, next) => {
+    try {
+      const deleted = await store.delete(request.params.id);
+      if (!deleted) {
+        sessionNotFound(response);
+        return;
+      }
+      response.status(204).send();
     } catch (error) {
       next(error);
     }

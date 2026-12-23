@@ -54,6 +54,19 @@ export type SessionRecord = SessionState & {
   completedAt: string | null;
 };
 
+export type SessionListItem = {
+  id: string;
+  players: readonly [Player, Player];
+  mode: GameMode;
+  difficulty: BotDifficulty | null;
+  rounds: readonly RoundSummary[];
+  score: SessionScore;
+  startedAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+  status: "in-progress" | "completed";
+};
+
 export const WINNING_LINES = [
   [0, 1, 2],
   [3, 4, 5],

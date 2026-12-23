@@ -7,6 +7,7 @@ import type {
   GameMode,
   Player,
   PersistedSession,
+  SessionListItem,
   SessionSummary,
 } from "@/lib/game/types";
 
@@ -24,6 +25,21 @@ async function readApiError(response: Response, fallback: string): Promise<Error
     error?: unknown;
   } | null;
   return new Error(typeof data?.error === "string" ? data.error : fallback);
+}
+
+function toListItem(session: PersistedSession | SessionSummary): SessionListItem {
+  return {
+    id: session.id,
+    players: session.players,
+    mode: session.mode,
+    difficulty: session.difficulty,
+    rounds: session.rounds,
+    score: session.score,
+    startedAt: session.startedAt,
+    updatedAt: "updatedAt" in session ? session.updatedAt : session.completedAt,
+    completedAt: session.completedAt,
+    status: "status" in session ? session.status : "completed",
+  };
 }
 
 function formatDate(value: string) {
@@ -56,7 +72,7 @@ function getWinningLineDescription(winningLine: readonly number[] | null) {
 }
 
 function getRoundResultDescription(
-  item: SessionSummary,
+  item: Pick<SessionSummary, "players">,
   round: SessionSummary["rounds"][number],
 ) {
   const startingPlayer = item.players.find(
@@ -74,7 +90,7 @@ function getRoundResultDescription(
 
 export default function Home() {
   const [view, setView] = useState<View>("home");
-  const [history, setHistory] = useState<SessionSummary[]>([]);
+  const [history, setHistory] = useState<SessionListItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState("");
   const [mode, setMode] = useState<GameMode>("local");
@@ -90,7 +106,7 @@ export default function Home() {
   const [announcement, setAnnouncement] = useState("");
   const [setupAnnouncement, setSetupAnnouncement] = useState("");
   const [selectedSession, setSelectedSession] =
-    useState<SessionSummary | null>(null);
+    useState<SessionListItem | null>(null);
   const previousViewRef = useRef<View>("home");
   const homeTitleRef = useRef<HTMLHeadingElement>(null);
   const setupTitleRef = useRef<HTMLHeadingElement>(null);
@@ -122,7 +138,7 @@ export default function Home() {
           throw await readApiError(historyResponse, "Could not load saved sessions.");
         }
         const historyData = (await historyResponse.json()) as {
-          sessions?: SessionSummary[];
+          sessions?: SessionListItem[];
         };
         if (Array.isArray(historyData.sessions)) setHistory(historyData.sessions);
 
@@ -199,6 +215,10 @@ export default function Home() {
         pendingBotAnnouncementRef.current = botAnnouncement;
         setAnnouncement(botAnnouncement);
         setSession(data.session);
+        setHistory((current) => [
+          toListItem(data.session!),
+          ...current.filter((item) => item.id !== data.session!.id),
+        ]);
       } catch (error) {
         setSaveStatus("error");
         setSaveError(error instanceof Error ? error.message : "The bot move failed.");
@@ -268,7 +288,7 @@ export default function Home() {
   }, [selectedSession]);
 
   function openSessionSummary(
-    item: SessionSummary,
+    item: SessionListItem,
     trigger: HTMLButtonElement,
   ) {
     historyTriggerRef.current = trigger;
@@ -278,6 +298,73 @@ export default function Home() {
   function closeSessionSummary() {
     setSelectedSession(null);
     window.requestAnimationFrame(() => historyTriggerRef.current?.focus());
+  }
+
+  async function resumeSession(item: SessionListItem) {
+    const apiUrl = getApiUrl();
+    if (!apiUrl) return;
+    try {
+      const response = await fetch(`${apiUrl}/sessions/${encodeURIComponent(item.id)}`);
+      if (!response.ok) throw await readApiError(response, "Could not load this session.");
+      const data = (await response.json()) as { session?: PersistedSession };
+      if (!data.session || data.session.status !== "in-progress") {
+        throw new Error("This session is no longer in progress.");
+      }
+      window.localStorage.setItem(ACTIVE_SESSION_KEY, data.session.id);
+      setSession(data.session);
+      setSelectedSession(null);
+      setView("game");
+    } catch (error) {
+      setHistoryError(error instanceof Error ? error.message : "Could not load this session.");
+    }
+  }
+
+  async function replaySession(item: SessionListItem) {
+    const apiUrl = getApiUrl();
+    if (!apiUrl) return;
+    try {
+      const response = await fetch(`${apiUrl}/sessions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          players: item.players,
+          mode: item.mode,
+          difficulty: item.difficulty,
+        }),
+      });
+      if (!response.ok) throw await readApiError(response, "Could not start a rematch.");
+      const data = (await response.json()) as { session?: PersistedSession };
+      if (!data.session) throw new Error("The API returned an invalid session.");
+      window.localStorage.setItem(ACTIVE_SESSION_KEY, data.session.id);
+      setSession(data.session);
+      setHistory((current) => [toListItem(data.session!), ...current]);
+      setSelectedSession(null);
+      setView("game");
+    } catch (error) {
+      setHistoryError(error instanceof Error ? error.message : "Could not start a rematch.");
+    }
+  }
+
+  async function deleteSession(item: SessionListItem) {
+    const apiUrl = getApiUrl();
+    if (!apiUrl || !window.confirm(`Delete the session between ${item.players[0].name} and ${item.players[1].name}?`)) {
+      return;
+    }
+    try {
+      const response = await fetch(`${apiUrl}/sessions/${encodeURIComponent(item.id)}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) throw await readApiError(response, "Could not delete this session.");
+      setHistory((current) => current.filter((value) => value.id !== item.id));
+      if (session?.id === item.id) {
+        window.localStorage.removeItem(ACTIVE_SESSION_KEY);
+        setSession(null);
+        setView("home");
+      }
+      closeSessionSummary();
+    } catch (error) {
+      setHistoryError(error instanceof Error ? error.message : "Could not delete this session.");
+    }
   }
 
   function handleSummaryKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
@@ -398,6 +485,10 @@ export default function Home() {
       if (!data.session) throw new Error("The API returned an invalid session.");
       window.localStorage.setItem(ACTIVE_SESSION_KEY, data.session.id);
       setSession(data.session);
+      setHistory((current) => [
+        toListItem(data.session!),
+        ...current.filter((item) => item.id !== data.session!.id),
+      ]);
       setSaveStatus("idle");
       setSaveError("");
       setView("game");
@@ -428,6 +519,10 @@ export default function Home() {
       const data = (await response.json()) as { session?: PersistedSession };
       if (!data.session) throw new Error("The API returned an invalid session.");
       setSession(data.session);
+      setHistory((current) => [
+        toListItem(data.session!),
+        ...current.filter((item) => item.id !== data.session!.id),
+      ]);
       window.requestAnimationFrame(() => turnStatusRef.current?.focus());
     } catch (error) {
       setSaveStatus("error");
@@ -450,6 +545,10 @@ export default function Home() {
       const data = (await response.json()) as { session?: PersistedSession };
       if (!data.session) throw new Error("The API returned an invalid session.");
       setSession(data.session);
+      setHistory((current) => [
+        toListItem(data.session!),
+        ...current.filter((item) => item.id !== data.session!.id),
+      ]);
       setAnnouncement(`Round ${data.session.currentRoundNumber}.`);
       window.requestAnimationFrame(() => {
         boardRef.current
@@ -479,8 +578,9 @@ export default function Home() {
       const data = (await response.json()) as { session?: SessionSummary };
       if (!data.session) throw new Error("The API returned an invalid completed session.");
       setHistory((current) =>
-        [data.session!, ...current.filter((item) => item.id !== data.session!.id)].sort(
-          (a, b) => b.completedAt.localeCompare(a.completedAt),
+        [toListItem(data.session!), ...current.filter((item) => item.id !== data.session!.id)].sort(
+          (a, b) =>
+            (b.completedAt ?? b.updatedAt).localeCompare(a.completedAt ?? a.updatedAt),
         ),
       );
       window.localStorage.removeItem(ACTIVE_SESSION_KEY);
@@ -505,7 +605,10 @@ export default function Home() {
           <button
             className="back-button"
             type="button"
-            onClick={() => setView("home")}
+            onClick={() => {
+              setSaveStatus("idle");
+              setView("home");
+            }}
           >
             ← Home
           </button>
@@ -647,7 +750,10 @@ export default function Home() {
           <button
             className="back-button"
             type="button"
-            onClick={() => setView("home")}
+            onClick={() => {
+              setSaveStatus("idle");
+              setView("home");
+            }}
           >
             ← History
           </button>
@@ -828,7 +934,7 @@ export default function Home() {
           <h2>Recent sessions</h2>
           {history.length === 0 ? (
             <div className="empty-history">
-              <p>No completed sessions yet.</p>
+              <p>No sessions yet.</p>
               <button className="text-button" type="button" onClick={openSetup}>
                 Play the first game
               </button>
@@ -843,7 +949,7 @@ export default function Home() {
                   onClick={(event) =>
                     openSessionSummary(item, event.currentTarget)
                   }
-                  aria-label={`Open session summary: ${item.players.map((player) => player.name).join(" and ")}, ${item.rounds.length} ${item.rounds.length === 1 ? "round" : "rounds"}, completed ${formatDate(item.completedAt)}`}
+                  aria-label={`Open session: ${item.players.map((player) => player.name).join(" and ")}, ${item.status === "in-progress" ? "in progress" : `completed ${formatDate(item.completedAt ?? item.updatedAt)}`}`}
                   aria-haspopup="dialog"
                 >
                   <div className="history-main">
@@ -853,7 +959,9 @@ export default function Home() {
                       <span>{item.players[1].name}</span>
                     </div>
                     <p>
-                      {item.mode === "computer"
+                      {item.status === "in-progress"
+                        ? "In progress · Resume available"
+                        : item.mode === "computer"
                         ? `Vs computer · ${item.difficulty}`
                         : "Local two-player"}
                     </p>
@@ -876,8 +984,10 @@ export default function Home() {
                       {item.rounds.length}{" "}
                       {item.rounds.length === 1 ? "round" : "rounds"}
                     </span>
-                    <time dateTime={item.completedAt}>
-                      {formatDate(item.completedAt)}
+                    <time dateTime={item.completedAt ?? item.updatedAt}>
+                      {item.status === "in-progress"
+                        ? `Updated ${formatDate(item.updatedAt)}`
+                        : formatDate(item.completedAt ?? item.updatedAt)}
                     </time>
                   </div>
                 </button>
@@ -904,7 +1014,11 @@ export default function Home() {
           >
             <div className="session-dialog-header">
               <div>
-                <p className="eyebrow">Completed session</p>
+                <p className="eyebrow">
+                  {selectedSession.status === "in-progress"
+                    ? "In-progress session"
+                    : "Completed session"}
+                </p>
                 <h2 id="session-summary-title">
                   {selectedSession.players[0].name}
                   {" vs "}
@@ -925,10 +1039,38 @@ export default function Home() {
                 ? `Computer match · ${selectedSession.difficulty ?? "unknown"} difficulty`
                 : "Local two-player match"}
               {" · "}
-              <time dateTime={selectedSession.completedAt}>
-                Completed {formatDate(selectedSession.completedAt)}
+              <time dateTime={selectedSession.completedAt ?? selectedSession.updatedAt}>
+                {selectedSession.status === "in-progress"
+                  ? `Updated ${formatDate(selectedSession.updatedAt)}`
+                  : `Completed ${formatDate(selectedSession.completedAt ?? selectedSession.updatedAt)}`}
               </time>
             </p>
+            <div className="round-actions">
+              {selectedSession.status === "in-progress" ? (
+                <button
+                  className="primary-button"
+                  type="button"
+                  onClick={() => void resumeSession(selectedSession)}
+                >
+                  Resume session
+                </button>
+              ) : (
+                <button
+                  className="primary-button"
+                  type="button"
+                  onClick={() => void replaySession(selectedSession)}
+                >
+                  Play again
+                </button>
+              )}
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={() => void deleteSession(selectedSession)}
+              >
+                Delete
+              </button>
+            </div>
             <dl className="session-summary-scores">
               {selectedSession.players.map((player) => {
                 const score = selectedSession.score[player.id];

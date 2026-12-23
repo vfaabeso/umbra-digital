@@ -80,3 +80,9 @@ export type PersistedSession = SessionState & {
   updatedAt: string;
   completedAt: string | null;
 };
+
+export type SessionListItem = Omit<SessionSummary, "completedAt"> & {
+  status: "in-progress" | "completed";
+  updatedAt: string;
+  completedAt: string | null;
+};

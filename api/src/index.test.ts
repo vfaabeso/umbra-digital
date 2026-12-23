@@ -37,11 +37,24 @@ function createMemoryStore(): SessionStore {
       stored.set(id, session);
       return toSummary(session);
     },
-    async listCompleted() {
+    async listAll() {
       return [...stored.values()]
-        .filter((session) => session.status === "completed")
         .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""))
-        .map(toSummary);
+        .map((session) => ({
+          id: session.id,
+          players: session.players,
+          mode: session.mode,
+          difficulty: session.difficulty,
+          rounds: session.rounds,
+          score: session.score,
+          startedAt: session.startedAt,
+          status: session.status,
+          updatedAt: session.updatedAt,
+          completedAt: session.completedAt,
+        }));
+    },
+    async delete(id) {
+      return stored.delete(id);
     },
   };
 }
@@ -114,6 +127,23 @@ test("the backend creates and returns an active session by id", async () => {
   assert.deepEqual(body.session.game.board, [null, null, null, null, null, null, null, null, null]);
 });
 
+test("active sessions are listed and can be deleted", async () => {
+  const { session } = await startSession();
+  const list = await fetch(`${baseUrl}/sessions`);
+  assert.equal(list.status, 200);
+  const listed = (await list.json()) as {
+    sessions: Array<{ id: string; status: string; completedAt: string | null }>;
+  };
+  const active = listed.sessions.find((item) => item.id === session.id);
+  assert.equal(active?.status, "in-progress");
+  assert.equal(active?.completedAt, null);
+
+  const deleted = await fetch(`${baseUrl}/sessions/${session.id}`, { method: "DELETE" });
+  assert.equal(deleted.status, 204);
+  const missing = await fetch(`${baseUrl}/sessions/${session.id}`);
+  assert.equal(missing.status, 404);
+});
+
 test("moves are validated and persisted by the backend", async () => {
   const { session } = await startSession();
   const move = await fetch(`${baseUrl}/sessions/${session.id}/moves`, {
@@ -174,6 +204,7 @@ test("completed sessions can be stopped and listed", async () => {
   assert.equal(summary.session.score["player-1"].wins, 1);
 
   const list = await fetch(`${baseUrl}/sessions`);
+  assert.equal(list.status, 200);
   const listed = (await list.json()) as { sessions: SessionSummary[] };
   assert.ok(listed.sessions.some((item) => item.id === session.id));
 });
@@ -184,7 +215,8 @@ test("database outages use a service-unavailable response", async () => {
     async get() { throw new Error("MongoServerSelectionTimeoutError"); },
     async update() { throw new Error("MongoServerSelectionTimeoutError"); },
     async complete() { throw new Error("MongoServerSelectionTimeoutError"); },
-    async listCompleted() { throw new Error("MongoServerSelectionTimeoutError"); },
+    async listAll() { throw new Error("MongoServerSelectionTimeoutError"); },
+    async delete() { throw new Error("MongoServerSelectionTimeoutError"); },
   };
   const outageServer = createApp({ store: outageStore }).listen(0);
   await new Promise<void>((resolve) => outageServer.once("listening", resolve));
