@@ -73,6 +73,23 @@ function getWinningLineDescription(winningLine: readonly number[] | null) {
   return "Winning line.";
 }
 
+function getRoundResultDescription(
+  item: SessionSummary,
+  round: SessionSummary["rounds"][number],
+) {
+  const startingPlayer = item.players.find(
+    (player) => player.id === round.startingPlayerId,
+  );
+  if (round.result.kind === "draw") {
+    return `Draw · started by ${startingPlayer?.name ?? "Unknown player"}`;
+  }
+  const roundResult = round.result;
+  const winner = item.players.find(
+    (player) => player.id === roundResult.winnerId,
+  );
+  return `${winner?.name ?? "Unknown player"} wins · started by ${startingPlayer?.name ?? "Unknown player"}`;
+}
+
 export default function Home() {
   const [view, setView] = useState<View>("home");
   const [history, setHistory] = useState<SessionSummary[]>([]);
@@ -91,11 +108,16 @@ export default function Home() {
   const [saveError, setSaveError] = useState("");
   const [announcement, setAnnouncement] = useState("");
   const [setupAnnouncement, setSetupAnnouncement] = useState("");
+  const [selectedSession, setSelectedSession] =
+    useState<SessionSummary | null>(null);
   const previousViewRef = useRef<View>("home");
   const homeTitleRef = useRef<HTMLHeadingElement>(null);
   const setupTitleRef = useRef<HTMLHeadingElement>(null);
   const turnStatusRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
+  const summaryDialogRef = useRef<HTMLDivElement>(null);
+  const summaryCloseRef = useRef<HTMLButtonElement>(null);
+  const historyTriggerRef = useRef<HTMLButtonElement | null>(null);
   const pendingBotAnnouncementRef = useRef("");
 
   useEffect(() => {
@@ -208,6 +230,47 @@ export default function Home() {
       }
     }
   }, [session, currentPlayer]);
+
+  useEffect(() => {
+    if (!selectedSession) return;
+    window.requestAnimationFrame(() => summaryCloseRef.current?.focus());
+  }, [selectedSession]);
+
+  function openSessionSummary(
+    item: SessionSummary,
+    trigger: HTMLButtonElement,
+  ) {
+    historyTriggerRef.current = trigger;
+    setSelectedSession(item);
+  }
+
+  function closeSessionSummary() {
+    setSelectedSession(null);
+    window.requestAnimationFrame(() => historyTriggerRef.current?.focus());
+  }
+
+  function handleSummaryKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeSessionSummary();
+      return;
+    }
+    if (event.key !== "Tab") return;
+
+    const focusable = summaryDialogRef.current?.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), [href], [tabindex]:not([tabindex="-1"])',
+    );
+    if (!focusable || focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
 
   function openSetup() {
     setMode("local");
@@ -715,12 +778,21 @@ export default function Home() {
           ) : (
             <div className="history-list">
               {history.map((item) => (
-                <article className="history-row" key={item.id}>
+                <button
+                  className="history-row"
+                  type="button"
+                  key={item.id}
+                  onClick={(event) =>
+                    openSessionSummary(item, event.currentTarget)
+                  }
+                  aria-label={`Open session summary: ${item.players.map((player) => player.name).join(" and ")}, ${item.rounds.length} ${item.rounds.length === 1 ? "round" : "rounds"}, completed ${formatDate(item.completedAt)}`}
+                  aria-haspopup="dialog"
+                >
                   <div className="history-main">
                     <div className="history-players">
-                      {item.players.map((player) => (
-                        <span key={player.id}>{player.name}</span>
-                      ))}
+                      <span>{item.players[0].name}</span>
+                      <span className="history-vs" aria-label="versus">vs</span>
+                      <span>{item.players[1].name}</span>
                     </div>
                     <p>
                       {item.mode === "computer"
@@ -750,12 +822,86 @@ export default function Home() {
                       {formatDate(item.completedAt)}
                     </time>
                   </div>
-                </article>
+                </button>
               ))}
             </div>
           )}
         </div>
       </section>
+      {selectedSession && (
+        <div
+          className="session-dialog-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeSessionSummary();
+          }}
+        >
+          <div
+            ref={summaryDialogRef}
+            className="session-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="session-summary-title"
+            aria-describedby="session-summary-description"
+            onKeyDown={handleSummaryKeyDown}
+          >
+            <div className="session-dialog-header">
+              <div>
+                <p className="eyebrow">Completed session</p>
+                <h2 id="session-summary-title">
+                  {selectedSession.players[0].name}
+                  {" vs "}
+                  {selectedSession.players[1].name}
+                </h2>
+              </div>
+              <button
+                ref={summaryCloseRef}
+                className="secondary-button"
+                type="button"
+                onClick={closeSessionSummary}
+              >
+                Close
+              </button>
+            </div>
+            <p id="session-summary-description" className="session-summary-meta">
+              {selectedSession.mode === "computer"
+                ? `Computer match · ${selectedSession.difficulty ?? "unknown"} difficulty`
+                : "Local two-player match"}
+              {" · "}
+              <time dateTime={selectedSession.completedAt}>
+                Completed {formatDate(selectedSession.completedAt)}
+              </time>
+            </p>
+            <dl className="session-summary-scores">
+              {selectedSession.players.map((player) => {
+                const score = selectedSession.score[player.id];
+                return (
+                  <div key={player.id}>
+                    <dt>{player.name}</dt>
+                    <dd>
+                      {score.wins} wins · {score.losses} losses · {score.draws} draws
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+            <h3 className="round-results-title">Round results</h3>
+            {selectedSession.rounds.length === 0 ? (
+              <p className="round-results-empty">No round results were recorded.</p>
+            ) : (
+              <ol className="round-results">
+                {selectedSession.rounds.map((round) => (
+                  <li key={round.roundNumber}>
+                    <strong>Round {round.roundNumber}</strong>
+                    <span>
+                      {getRoundResultDescription(selectedSession, round)}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        </div>
+      )}
     </main>
   );
 }
