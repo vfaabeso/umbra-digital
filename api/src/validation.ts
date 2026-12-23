@@ -28,6 +28,12 @@ export type SessionSummary = {
   completedAt: string;
 };
 
+export type StartSessionRequest = {
+  players: SessionSummary["players"];
+  mode: SessionSummary["mode"];
+  difficulty: SessionSummary["difficulty"];
+};
+
 export type ValidationResult =
   | { ok: true; value: SessionSummary }
   | { ok: false; error: string };
@@ -44,6 +50,122 @@ function isValidDate(value: unknown): value is string {
 
 function isValidId(value: unknown): value is string {
   return typeof value === "string" && value.length >= 1 && value.length <= 128;
+}
+
+function validatePlayers(
+  value: unknown,
+): { ok: true; value: SessionSummary["players"] } | { ok: false; error: string } {
+  if (!Array.isArray(value) || value.length !== 2) {
+    return {
+      ok: false,
+      error: "Session must contain exactly two participants.",
+    };
+  }
+
+  const validatedPlayers: SessionSummary["players"] =
+    [] as unknown as SessionSummary["players"];
+  const mutablePlayers = validatedPlayers as unknown as Array<
+    SessionSummary["players"][number]
+  >;
+
+  for (const player of value) {
+    if (!isRecord(player))
+      return { ok: false, error: "Participant is invalid." };
+    if (!isValidId(player.id))
+      return { ok: false, error: "Participant id is invalid." };
+    if (
+      typeof player.name !== "string" ||
+      player.name.trim().length < 1 ||
+      player.name.trim().length > 24 ||
+      /[\u0000-\u001F\u007F]/.test(player.name)
+    ) {
+      return {
+        ok: false,
+        error:
+          "Participant names must contain 1 to 24 characters and no control characters.",
+      };
+    }
+    if (player.kind !== "human" && player.kind !== "bot") {
+      return { ok: false, error: "Participant kind is invalid." };
+    }
+    if (player.mark !== "X" && player.mark !== "O") {
+      return { ok: false, error: "Participant mark is invalid." };
+    }
+    mutablePlayers.push({
+      id: player.id,
+      name: player.name.trim(),
+      kind: player.kind,
+      mark: player.mark,
+    });
+  }
+
+  const [firstPlayer, secondPlayer] = validatedPlayers;
+  if (firstPlayer.id === secondPlayer.id)
+    return { ok: false, error: "Participant ids must be different." };
+  if (firstPlayer.name.toLowerCase() === secondPlayer.name.toLowerCase())
+    return { ok: false, error: "Participant names must be different." };
+  if (firstPlayer.mark === secondPlayer.mark)
+    return { ok: false, error: "Participants must use different marks." };
+  if (firstPlayer.mark !== "X" || secondPlayer.mark !== "O") {
+    return {
+      ok: false,
+      error: "Participant marks must be X for Player 1 and O for Player 2.",
+    };
+  }
+  return { ok: true, value: validatedPlayers };
+}
+
+export function validateStartSession(value: unknown):
+  | { ok: true; value: StartSessionRequest }
+  | { ok: false; error: string } {
+  if (!isRecord(value))
+    return { ok: false, error: "Request body must be a JSON object." };
+  const players = validatePlayers(value.players);
+  if (!players.ok) return players;
+  const mode = value.mode;
+  const difficulty = value.difficulty;
+  if (mode !== "local" && mode !== "computer") {
+    return { ok: false, error: "Game mode is invalid." };
+  }
+  if (mode === "local") {
+    if (difficulty !== null)
+      return { ok: false, error: "Local sessions cannot have a bot difficulty." };
+    if (players.value.some((player) => player.kind !== "human")) {
+      return { ok: false, error: "Local sessions must have two human participants." };
+    }
+  } else {
+    if (difficulty !== "easy" && difficulty !== "medium" && difficulty !== "difficult") {
+      return { ok: false, error: "Computer session difficulty is invalid." };
+    }
+    if (players.value[0].kind !== "human" || players.value[1].kind !== "bot") {
+      return {
+        ok: false,
+        error: "Computer sessions must contain one human and one bot participant.",
+      };
+    }
+  }
+  return {
+    ok: true,
+    value: {
+      players: players.value,
+      mode,
+      difficulty,
+    },
+  };
+}
+
+export function validateMove(value: unknown):
+  | { ok: true; value: { index: number; playerId: string } }
+  | { ok: false; error: string } {
+  if (!isRecord(value))
+    return { ok: false, error: "Request body must be a JSON object." };
+  if (!Number.isInteger(value.index) || (value.index as number) < 0 || (value.index as number) > 8) {
+    return { ok: false, error: "Move index must be an integer from 0 to 8." };
+  }
+  if (!isValidId(value.playerId)) {
+    return { ok: false, error: "Player id is invalid." };
+  }
+  return { ok: true, value: { index: value.index as number, playerId: value.playerId } };
 }
 
 export function validateSession(value: unknown): ValidationResult {

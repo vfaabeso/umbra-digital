@@ -2,46 +2,28 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { applyBotSessionMove } from "@/lib/game/bot";
-import {
-  applySessionMove,
-  continueSession,
-  createSessionState,
-} from "@/lib/game/engine";
 import type {
   BotDifficulty,
   GameMode,
   Player,
-  SessionState,
+  PersistedSession,
   SessionSummary,
 } from "@/lib/game/types";
 
-const HISTORY_KEY = "umbra-tic-tac-toe-history";
+const ACTIVE_SESSION_KEY = "umbra-tic-tac-toe-active-session";
 
 type View = "home" | "setup" | "game";
 
-function loadLocalHistory(): SessionSummary[] {
-  try {
-    const value = window.localStorage.getItem(HISTORY_KEY);
-    return value ? (JSON.parse(value) as SessionSummary[]) : [];
-  } catch {
-    return [];
-  }
+function getApiUrl(): string | null {
+  const value = process.env.NEXT_PUBLIC_API_URL?.trim();
+  return value ? value.replace(/\/$/, "") : null;
 }
 
-function getSessionSummary(
-  session: SessionState,
-  startedAt: string,
-): SessionSummary {
-  return {
-    id: crypto.randomUUID(),
-    players: session.players,
-    mode: session.mode,
-    difficulty: session.difficulty,
-    rounds: session.rounds,
-    score: session.score,
-    startedAt,
-    completedAt: new Date().toISOString(),
-  };
+async function readApiError(response: Response, fallback: string): Promise<Error> {
+  const data = (await response.json().catch(() => null)) as {
+    error?: unknown;
+  } | null;
+  return new Error(typeof data?.error === "string" ? data.error : fallback);
 }
 
 function formatDate(value: string) {
@@ -100,8 +82,7 @@ export default function Home() {
   const [playerTwoName, setPlayerTwoName] = useState("");
   const [difficulty, setDifficulty] = useState<BotDifficulty>("medium");
   const [setupErrors, setSetupErrors] = useState<Record<string, string>>({});
-  const [session, setSession] = useState<SessionState | null>(null);
-  const [sessionStartedAt, setSessionStartedAt] = useState("");
+  const [session, setSession] = useState<PersistedSession | null>(null);
   const [saveStatus, setSaveStatus] = useState<
     "idle" | "saving" | "error" | "saved"
   >("idle");
@@ -119,20 +100,48 @@ export default function Home() {
   const summaryCloseRef = useRef<HTMLButtonElement>(null);
   const historyTriggerRef = useRef<HTMLButtonElement | null>(null);
   const pendingBotAnnouncementRef = useRef("");
+  const botMoveInFlightRef = useRef(false);
+  const moveInFlightRef = useRef(false);
 
   useEffect(() => {
-    setHistory(loadLocalHistory());
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+    const apiUrl = getApiUrl();
     if (!apiUrl) {
-      setHistoryLoading(false);
+      window.requestAnimationFrame(() => {
+        setHistoryError("The API URL is not configured.");
+        setHistoryLoading(false);
+      });
       return;
     }
 
-    void fetch(`${apiUrl.replace(/\/$/, "")}/sessions`)
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Could not load saved sessions.");
-        const data = (await response.json()) as { sessions?: SessionSummary[] };
-        if (Array.isArray(data.sessions)) setHistory(data.sessions);
+    void Promise.all([
+      fetch(`${apiUrl}/sessions`),
+      Promise.resolve(window.localStorage.getItem(ACTIVE_SESSION_KEY)),
+    ])
+      .then(async ([historyResponse, activeSessionId]) => {
+        if (!historyResponse.ok) {
+          throw await readApiError(historyResponse, "Could not load saved sessions.");
+        }
+        const historyData = (await historyResponse.json()) as {
+          sessions?: SessionSummary[];
+        };
+        if (Array.isArray(historyData.sessions)) setHistory(historyData.sessions);
+
+        if (activeSessionId) {
+          const activeResponse = await fetch(`${apiUrl}/sessions/${encodeURIComponent(activeSessionId)}`);
+          if (activeResponse.ok) {
+            const activeData = (await activeResponse.json()) as {
+              session?: PersistedSession;
+            };
+            if (activeData.session?.status === "in-progress") {
+              setSession(activeData.session);
+              setView("game");
+            } else {
+              window.localStorage.removeItem(ACTIVE_SESSION_KEY);
+            }
+          } else if (activeResponse.status === 404) {
+            window.localStorage.removeItem(ACTIVE_SESSION_KEY);
+          }
+        }
       })
       .catch((error: unknown) => {
         setHistoryError(
@@ -161,25 +170,41 @@ export default function Home() {
     );
     if (!bot || session.game.status !== "in-progress") return;
 
-    const timer = window.setTimeout(() => {
-      setSession((current) => {
-        if (!current) return current;
-        const before = current.game.board;
-        const move = applyBotSessionMove(current);
-        if (!move.ok) return current;
-        const movedIndex = move.session.game.board.findIndex(
-          (cell, index) => cell !== before[index],
-        );
+    if (botMoveInFlightRef.current) return;
+    const timer = window.setTimeout(async () => {
+      if (botMoveInFlightRef.current) return;
+      const apiUrl = getApiUrl();
+      const move = applyBotSessionMove(session);
+      if (!apiUrl || !move.ok) return;
+      const movedIndex = move.session.game.board.findIndex(
+        (cell, index) => cell !== session.game.board[index],
+      );
+      if (movedIndex < 0) return;
+      botMoveInFlightRef.current = true;
+      try {
+        const response = await fetch(`${apiUrl}/sessions/${encodeURIComponent(session.id)}/moves`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ index: movedIndex, playerId: bot.id }),
+        });
+        if (!response.ok) throw await readApiError(response, "The bot move was rejected.");
+        const data = (await response.json()) as { session?: PersistedSession };
+        if (!data.session) throw new Error("The API returned an invalid session.");
         const row = Math.floor(movedIndex / 3) + 1;
         const column = (movedIndex % 3) + 1;
-        const nextPlayer = move.session.players.find(
-          (player) => player.mark === move.session.game.currentMark,
+        const nextPlayer = data.session.players.find(
+          (player) => player.mark === data.session?.game.currentMark,
         );
         const botAnnouncement = `${bot.name} placed ${bot.mark} in row ${row}, column ${column}.${nextPlayer ? ` ${nextPlayer.name}'s turn.` : ""}`;
         pendingBotAnnouncementRef.current = botAnnouncement;
         setAnnouncement(botAnnouncement);
-        return move.session;
-      });
+        setSession(data.session);
+      } catch (error) {
+        setSaveStatus("error");
+        setSaveError(error instanceof Error ? error.message : "The bot move failed.");
+      } finally {
+        botMoveInFlightRef.current = false;
+      }
     }, 450);
 
     return () => window.clearTimeout(timer);
@@ -213,19 +238,25 @@ export default function Home() {
       const winner = session.players.find(
         (player) => player.mark === session.game.winner,
       );
-      setAnnouncement(
-        `${winner?.name ?? "Player"} wins round ${session.currentRoundNumber}. ${getWinningLineDescription(session.game.winningLine)}`,
-      );
+      window.requestAnimationFrame(() => {
+        setAnnouncement(
+          `${winner?.name ?? "Player"} wins round ${session.currentRoundNumber}. ${getWinningLineDescription(session.game.winningLine)}`,
+        );
+      });
       window.requestAnimationFrame(() => turnStatusRef.current?.focus());
     } else if (session.game.status === "draw") {
-      setAnnouncement(`Round ${session.currentRoundNumber} is a draw.`);
+      window.requestAnimationFrame(() =>
+        setAnnouncement(`Round ${session.currentRoundNumber} is a draw.`),
+      );
       window.requestAnimationFrame(() => turnStatusRef.current?.focus());
     } else if (currentPlayer) {
       if (pendingBotAnnouncementRef.current) {
         pendingBotAnnouncementRef.current = "";
       } else {
-        setAnnouncement(
-          `Round ${session.currentRoundNumber}. ${currentPlayer.name}'s turn.`,
+        window.requestAnimationFrame(() =>
+          setAnnouncement(
+            `Round ${session.currentRoundNumber}. ${currentPlayer.name}'s turn.`,
+          ),
         );
       }
     }
@@ -301,7 +332,7 @@ export default function Home() {
     });
   }
 
-  function startGame(event: React.FormEvent<HTMLFormElement>) {
+  async function startGame(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const errors: Record<string, string> = {};
     const firstName = playerOneName.trim();
@@ -345,87 +376,114 @@ export default function Home() {
           },
     ];
 
-    setSessionStartedAt(new Date().toISOString());
-    setSession(
-      createSessionState(
-        players,
-        mode,
-        mode === "computer" ? difficulty : null,
-      ),
-    );
-    setSaveStatus("idle");
-    setSaveError("");
-    setView("game");
-  }
-
-  function makeHumanMove(index: number) {
-    setSession((current) => {
-      if (!current) return current;
-      const humanTurn = current.players.find(
-        (player) => player.mark === current.game.currentMark,
+    const apiUrl = getApiUrl();
+    if (!apiUrl) {
+      setSetupAnnouncement("The API URL is not configured.");
+      return;
+    }
+    try {
+      const response = await fetch(`${apiUrl}/sessions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          players,
+          mode,
+          difficulty: mode === "computer" ? difficulty : null,
+        }),
+      });
+      if (!response.ok) {
+        throw await readApiError(response, "The API could not start this session.");
+      }
+      const data = (await response.json()) as { session?: PersistedSession };
+      if (!data.session) throw new Error("The API returned an invalid session.");
+      window.localStorage.setItem(ACTIVE_SESSION_KEY, data.session.id);
+      setSession(data.session);
+      setSaveStatus("idle");
+      setSaveError("");
+      setView("game");
+    } catch (error) {
+      setSetupAnnouncement(
+        error instanceof Error
+          ? error.message
+          : "Could not start the session. Please try again.",
       );
-      if (humanTurn?.kind !== "human") return current;
-      const move = applySessionMove(current, index);
-      if (!move.ok) return current;
-      window.requestAnimationFrame(() => turnStatusRef.current?.focus());
-      return move.session;
-    });
+    }
   }
 
-  function handleContinue() {
-    setSession((current) => {
-      if (!current) return current;
-      const next = continueSession(current);
-      if (!next.ok) return current;
-      setAnnouncement(`Round ${next.session.currentRoundNumber}.`);
+  async function makeHumanMove(index: number) {
+    if (!session || moveInFlightRef.current) return;
+    const apiUrl = getApiUrl();
+    const humanTurn = session.players.find(
+      (player) => player.mark === session.game.currentMark,
+    );
+    if (!apiUrl || humanTurn?.kind !== "human") return;
+    moveInFlightRef.current = true;
+    try {
+      const response = await fetch(`${apiUrl}/sessions/${encodeURIComponent(session.id)}/moves`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ index, playerId: humanTurn.id }),
+      });
+      if (!response.ok) throw await readApiError(response, "The move was rejected.");
+      const data = (await response.json()) as { session?: PersistedSession };
+      if (!data.session) throw new Error("The API returned an invalid session.");
+      setSession(data.session);
+      window.requestAnimationFrame(() => turnStatusRef.current?.focus());
+    } catch (error) {
+      setSaveStatus("error");
+      setSaveError(error instanceof Error ? error.message : "The move failed.");
+    } finally {
+      moveInFlightRef.current = false;
+    }
+  }
+
+  async function handleContinue() {
+    if (!session || moveInFlightRef.current) return;
+    const apiUrl = getApiUrl();
+    if (!apiUrl) return;
+    moveInFlightRef.current = true;
+    try {
+      const response = await fetch(`${apiUrl}/sessions/${encodeURIComponent(session.id)}/continue`, {
+        method: "POST",
+      });
+      if (!response.ok) throw await readApiError(response, "Could not continue the session.");
+      const data = (await response.json()) as { session?: PersistedSession };
+      if (!data.session) throw new Error("The API returned an invalid session.");
+      setSession(data.session);
+      setAnnouncement(`Round ${data.session.currentRoundNumber}.`);
       window.requestAnimationFrame(() => {
         boardRef.current
           ?.querySelector<HTMLButtonElement>("button:not(:disabled)")
           ?.focus();
       });
-      return next.session;
-    });
+    } catch (error) {
+      setSaveStatus("error");
+      setSaveError(error instanceof Error ? error.message : "Could not continue the session.");
+    } finally {
+      moveInFlightRef.current = false;
+    }
   }
 
   async function stopSession() {
     if (!session || saveStatus === "saving") return;
     setSaveStatus("saving");
     setSaveError("");
-    const summary = getSessionSummary(
-      session,
-      sessionStartedAt || new Date().toISOString(),
-    );
 
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL;
-      if (apiUrl) {
-        let response: Response;
-        try {
-          response = await fetch(`${apiUrl.replace(/\/$/, "")}/sessions`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(summary),
-          });
-        } catch {
-          throw new Error(
-            "Could not reach the API. Check your connection and try again.",
-          );
-        }
-
-        if (!response.ok) {
-          const data = (await response.json().catch(() => null)) as {
-            error?: unknown;
-          } | null;
-          const apiError = typeof data?.error === "string" ? data.error : null;
-          throw new Error(apiError ?? "The API could not save this session.");
-        }
-      }
-
-      const nextHistory = [summary, ...history].sort((a, b) =>
-        b.completedAt.localeCompare(a.completedAt),
+      const apiUrl = getApiUrl();
+      if (!apiUrl) throw new Error("The API URL is not configured.");
+      const response = await fetch(`${apiUrl}/sessions/${encodeURIComponent(session.id)}/stop`, {
+        method: "POST",
+      });
+      if (!response.ok) throw await readApiError(response, "The API could not save this session.");
+      const data = (await response.json()) as { session?: SessionSummary };
+      if (!data.session) throw new Error("The API returned an invalid completed session.");
+      setHistory((current) =>
+        [data.session!, ...current.filter((item) => item.id !== data.session!.id)].sort(
+          (a, b) => b.completedAt.localeCompare(a.completedAt),
+        ),
       );
-      window.localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory));
-      setHistory(nextHistory);
+      window.localStorage.removeItem(ACTIVE_SESSION_KEY);
       setSaveStatus("saved");
       setAnnouncement("Session saved. Returned to history.");
       setSession(null);
@@ -762,7 +820,7 @@ export default function Home() {
         ) : historyError ? (
           <div className="history-state error-state" role="alert">
             <p>{historyError}</p>
-            <p>Saved sessions on this device are still available below.</p>
+            <p>Saved sessions could not be loaded from the backend.</p>
           </div>
         ) : null}
 

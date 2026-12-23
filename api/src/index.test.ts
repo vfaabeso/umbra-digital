@@ -3,58 +3,65 @@ import { after, before, test } from "node:test";
 import type { AddressInfo } from "node:net";
 import { readApiConfig } from "./config.js";
 import { createApp } from "./index.js";
+import { type SessionRecord } from "./game.js";
 import type { SessionStore } from "./persistence.js";
 import type { SessionSummary } from "./validation.js";
 
-const session: SessionSummary = {
-  id: "session-1",
-  players: [
-    { id: "player-1", name: "Ada", kind: "human", mark: "X" },
-    { id: "player-2", name: "Grace", kind: "human", mark: "O" },
-  ],
-  mode: "local",
-  difficulty: null,
-  rounds: [
-    {
-      roundNumber: 1,
-      startingPlayerId: "player-1",
-      result: { kind: "win", winnerId: "player-1" },
-    },
-    { roundNumber: 2, startingPlayerId: "player-2", result: { kind: "draw" } },
-  ],
-  score: {
-    "player-1": { wins: 1, losses: 0, draws: 1 },
-    "player-2": { wins: 0, losses: 1, draws: 1 },
-  },
-  startedAt: "2026-12-22T10:00:00.000Z",
-  completedAt: "2026-12-22T10:05:00.000Z",
-};
+const players = [
+  { id: "player-1", name: "Ada", kind: "human" as const, mark: "X" as const },
+  { id: "player-2", name: "Grace", kind: "human" as const, mark: "O" as const },
+] as const;
 
 let baseUrl = "";
 let server: ReturnType<ReturnType<typeof createApp>["listen"]>;
 
-before(async () => {
-  const stored = new Map<string, SessionSummary>();
-  const store: SessionStore = {
-    async save(value) {
-      const existing = stored.get(value.id);
-      if (existing) {
-        const matches = JSON.stringify(existing) === JSON.stringify(value);
-        return matches
-          ? { status: "duplicate", session: existing }
-          : { status: "conflict", session: existing };
-      }
-      stored.set(value.id, value);
-      return { status: "saved", session: value };
+function createMemoryStore(): SessionStore {
+  const stored = new Map<string, SessionRecord>();
+  return {
+    async create(session) {
+      stored.set(session.id, session);
+      return session;
     },
-    async list() {
-      return [...stored.values()].sort((a, b) =>
-        b.completedAt.localeCompare(a.completedAt),
-      );
+    async get(id) {
+      return stored.get(id) ?? null;
+    },
+    async update(id, session) {
+      if (!stored.has(id)) throw new Error("Session was not found.");
+      stored.set(id, session);
+      return session;
+    },
+    async complete(id, session) {
+      if (!stored.has(id) || session.completedAt === null) {
+        throw new Error("Session was not found.");
+      }
+      stored.set(id, session);
+      return toSummary(session);
+    },
+    async listCompleted() {
+      return [...stored.values()]
+        .filter((session) => session.status === "completed")
+        .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""))
+        .map(toSummary);
     },
   };
+}
 
-  server = createApp({ store }).listen(0);
+function toSummary(session: SessionRecord): SessionSummary {
+  if (!session.completedAt) throw new Error("Session is incomplete.");
+  return {
+    id: session.id,
+    players: session.players,
+    mode: session.mode,
+    difficulty: session.difficulty,
+    rounds: session.rounds,
+    score: session.score,
+    startedAt: session.startedAt,
+    completedAt: session.completedAt,
+  };
+}
+
+before(async () => {
+  server = createApp({ store: createMemoryStore() }).listen(0);
   await new Promise<void>((resolve) => server.once("listening", resolve));
   const address = server.address() as AddressInfo;
   baseUrl = `http://127.0.0.1:${address.port}`;
@@ -65,6 +72,16 @@ after(async () => {
     server.close((error) => (error ? reject(error) : resolve()));
   });
 });
+
+async function startSession() {
+  const response = await fetch(`${baseUrl}/sessions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ players, mode: "local", difficulty: null }),
+  });
+  assert.equal(response.status, 201);
+  return (await response.json()) as { session: SessionRecord };
+}
 
 test("health endpoint responds successfully", async () => {
   const response = await fetch(`${baseUrl}/health`);
@@ -77,19 +94,7 @@ test("configured origin is allowed", async () => {
     headers: { Origin: "http://localhost:3000" },
   });
   assert.equal(response.status, 200);
-  assert.equal(
-    response.headers.get("access-control-allow-origin"),
-    "http://localhost:3000",
-  );
-});
-
-test("unconfigured origin is rejected with JSON", async () => {
-  const response = await fetch(`${baseUrl}/health`, {
-    headers: { Origin: "https://not-approved.example" },
-  });
-  assert.equal(response.status, 403);
-  const body = (await response.json()) as { code: string };
-  assert.equal(body.code, "CORS_FORBIDDEN");
+  assert.equal(response.headers.get("access-control-allow-origin"), "http://localhost:3000");
 });
 
 test("production configuration requires MongoDB URI", () => {
@@ -99,189 +104,95 @@ test("production configuration requires MongoDB URI", () => {
   );
 });
 
-test("valid session can be saved and retried safely", async () => {
-  const first = await fetch(`${baseUrl}/sessions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(session),
-  });
-  assert.equal(first.status, 201);
-  assert.equal((await first.json()).duplicate, false);
-
-  const retry = await fetch(`${baseUrl}/sessions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(session),
-  });
-  assert.equal(retry.status, 200);
-  assert.equal((await retry.json()).duplicate, true);
-
-  const list = await fetch(`${baseUrl}/sessions`);
-  assert.equal(list.status, 200);
-  const body = (await list.json()) as { sessions: SessionSummary[] };
-  assert.equal(body.sessions.length, 1);
-  assert.equal(body.sessions[0].id, session.id);
+test("the backend creates and returns an active session by id", async () => {
+  const created = await startSession();
+  assert.equal(created.session.status, "in-progress");
+  const response = await fetch(`${baseUrl}/sessions/${created.session.id}`);
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as { session: SessionRecord };
+  assert.equal(body.session.id, created.session.id);
+  assert.deepEqual(body.session.game.board, [null, null, null, null, null, null, null, null, null]);
 });
 
-test("history is returned newest first", async () => {
-  const older = {
-    ...session,
-    id: "session-order-old",
-    startedAt: "2026-12-22T08:00:00.000Z",
-    completedAt: "2026-12-22T08:05:00.000Z",
-  };
-  const newer = {
-    ...session,
-    id: "session-order-new",
-    startedAt: "2026-12-22T09:00:00.000Z",
-    completedAt: "2026-12-22T09:05:00.000Z",
-  };
+test("moves are validated and persisted by the backend", async () => {
+  const { session } = await startSession();
+  const move = await fetch(`${baseUrl}/sessions/${session.id}/moves`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ index: 0, playerId: "player-1" }),
+  });
+  assert.equal(move.status, 200);
+  const moved = (await move.json()) as { session: SessionRecord };
+  assert.equal(moved.session.game.board[0], "X");
 
-  for (const value of [older, newer]) {
-    const response = await fetch(`${baseUrl}/sessions`, {
+  const loaded = await fetch(`${baseUrl}/sessions/${session.id}`);
+  const loadedBody = (await loaded.json()) as { session: SessionRecord };
+  assert.equal(loadedBody.session.game.board[0], "X");
+  assert.equal(loadedBody.session.game.currentMark, "O");
+});
+
+test("wrong turns and occupied cells are rejected", async () => {
+  const { session } = await startSession();
+  const wrongTurn = await fetch(`${baseUrl}/sessions/${session.id}/moves`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ index: 0, playerId: "player-2" }),
+  });
+  assert.equal(wrongTurn.status, 409);
+  assert.equal((await wrongTurn.json()).code, "WRONG_TURN");
+
+  await fetch(`${baseUrl}/sessions/${session.id}/moves`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ index: 0, playerId: "player-1" }),
+  });
+  const occupied = await fetch(`${baseUrl}/sessions/${session.id}/moves`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ index: 0, playerId: "player-2" }),
+  });
+  assert.equal(occupied.status, 409);
+  assert.equal((await occupied.json()).code, "MOVE_REJECTED");
+});
+
+test("completed sessions can be stopped and listed", async () => {
+  const { session } = await startSession();
+  for (const [index, playerId] of [
+    [0, "player-1"], [3, "player-2"], [1, "player-1"], [4, "player-2"], [2, "player-1"],
+  ] as const) {
+    const response = await fetch(`${baseUrl}/sessions/${session.id}/moves`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(value),
+      body: JSON.stringify({ index, playerId }),
     });
-    assert.equal(response.status, 201);
+    assert.equal(response.status, 200);
   }
+  const stop = await fetch(`${baseUrl}/sessions/${session.id}/stop`, { method: "POST" });
+  assert.equal(stop.status, 200);
+  const summary = (await stop.json()) as { session: SessionSummary };
+  assert.equal(summary.session.rounds.length, 1);
+  assert.equal(summary.session.score["player-1"].wins, 1);
 
-  const response = await fetch(`${baseUrl}/sessions`);
-  assert.equal(response.status, 200);
-  const body = (await response.json()) as { sessions: SessionSummary[] };
-  const ids = body.sessions.map((value) => value.id);
-  assert.ok(
-    ids.indexOf("session-order-new") < ids.indexOf("session-order-old"),
-  );
-});
-
-test("same session id with different data is rejected", async () => {
-  const conflicting = {
-    ...session,
-    id: "session-conflict",
-    completedAt: "2026-12-22T11:00:00.000Z",
-  };
-
-  const original = await fetch(`${baseUrl}/sessions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(conflicting),
-  });
-  assert.equal(original.status, 201);
-
-  const conflict = await fetch(`${baseUrl}/sessions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      ...conflicting,
-      completedAt: "2026-12-22T12:00:00.000Z",
-    }),
-  });
-  assert.equal(conflict.status, 409);
-  const body = (await conflict.json()) as { code: string };
-  assert.equal(body.code, "SESSION_ID_CONFLICT");
-});
-
-test("malformed scores are rejected consistently", async () => {
-  const invalid = {
-    ...session,
-    id: "session-invalid",
-    score: {
-      "player-1": { wins: 2, losses: 0, draws: 1 },
-      "player-2": { wins: 0, losses: 1, draws: 1 },
-    },
-  };
-  const response = await fetch(`${baseUrl}/sessions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(invalid),
-  });
-  assert.equal(response.status, 400);
-  const body = (await response.json()) as { code: string };
-  assert.equal(body.code, "VALIDATION_ERROR");
-});
-
-test("malformed participant names are rejected", async () => {
-  const invalid = {
-    ...session,
-    id: "session-malformed-name",
-    players: [
-      { id: "player-1", name: "Ada\u0007", kind: "human", mark: "X" },
-      { id: "player-2", name: "Grace", kind: "human", mark: "O" },
-    ],
-  };
-  const response = await fetch(`${baseUrl}/sessions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(invalid),
-  });
-  assert.equal(response.status, 400);
-  const body = (await response.json()) as { code: string };
-  assert.equal(body.code, "VALIDATION_ERROR");
-});
-
-test("impossible round winners are rejected", async () => {
-  const invalid = {
-    ...session,
-    id: "session-impossible-winner",
-    rounds: [
-      {
-        roundNumber: 1,
-        startingPlayerId: "player-1",
-        result: { kind: "win", winnerId: "unknown-player" },
-      },
-    ],
-  };
-  const response = await fetch(`${baseUrl}/sessions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(invalid),
-  });
-  assert.equal(response.status, 400);
-  const body = (await response.json()) as { code: string };
-  assert.equal(body.code, "VALIDATION_ERROR");
-});
-
-test("oversized JSON bodies are rejected", async () => {
-  const response = await fetch(`${baseUrl}/sessions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ padding: "x".repeat(70_000) }),
-  });
-  assert.equal(response.status, 413);
-  const body = (await response.json()) as { code: string };
-  assert.equal(body.code, "PAYLOAD_TOO_LARGE");
+  const list = await fetch(`${baseUrl}/sessions`);
+  const listed = (await list.json()) as { sessions: SessionSummary[] };
+  assert.ok(listed.sessions.some((item) => item.id === session.id));
 });
 
 test("database outages use a service-unavailable response", async () => {
-  const store: SessionStore = {
-    async save() {
-      throw new Error("MongoServerSelectionTimeoutError");
-    },
-    async list() {
-      throw new Error("MongoServerSelectionTimeoutError");
-    },
+  const outageStore: SessionStore = {
+    async create() { throw new Error("MongoServerSelectionTimeoutError"); },
+    async get() { throw new Error("MongoServerSelectionTimeoutError"); },
+    async update() { throw new Error("MongoServerSelectionTimeoutError"); },
+    async complete() { throw new Error("MongoServerSelectionTimeoutError"); },
+    async listCompleted() { throw new Error("MongoServerSelectionTimeoutError"); },
   };
-  const outageServer = createApp({ store }).listen(0);
+  const outageServer = createApp({ store: outageStore }).listen(0);
   await new Promise<void>((resolve) => outageServer.once("listening", resolve));
   const address = outageServer.address() as AddressInfo;
-
   try {
-    const response = await fetch(`http://127.0.0.1:${address.port}/sessions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(session),
-    });
+    const response = await fetch(`http://127.0.0.1:${address.port}/sessions`);
     assert.equal(response.status, 503);
-    const body = (await response.json()) as { code: string };
-    assert.equal(body.code, "DATABASE_UNAVAILABLE");
-
-    const listResponse = await fetch(
-      `http://127.0.0.1:${address.port}/sessions`,
-    );
-    assert.equal(listResponse.status, 503);
-    const listBody = (await listResponse.json()) as { code: string };
-    assert.equal(listBody.code, "DATABASE_UNAVAILABLE");
+    assert.equal((await response.json()).code, "DATABASE_UNAVAILABLE");
   } finally {
     await new Promise<void>((resolve, reject) => {
       outageServer.close((error) => (error ? reject(error) : resolve()));

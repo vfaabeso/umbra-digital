@@ -295,7 +295,7 @@ export function getDifficultMove(state: GameState): CellIndex | null {
 
   if (existingForkReplies.length > 1) {
     const forcingDefenses = candidatesWithForkReplies.filter(
-      ({ move, state: nextState }) => {
+      ({ state: nextState }) => {
         const createsImmediateThreat =
           getWinningMoves(nextState, botMark).length > 0;
         return (

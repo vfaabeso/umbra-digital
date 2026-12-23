@@ -1,13 +1,25 @@
 import "dotenv/config";
+import { randomUUID } from "node:crypto";
 import cors from "cors";
 import express, { type ErrorRequestHandler } from "express";
 import { readApiConfig } from "./config.js";
-import { MongoSessionStore, type SessionStore } from "./persistence.js";
-import { validateSession } from "./validation.js";
+import {
+  applySessionMove,
+  continueSession,
+  createSessionState,
+  type SessionRecord,
+} from "./game.js";
+import {
+  MongoSessionStore,
+  type SessionStore,
+  updateSessionRecord,
+} from "./persistence.js";
+import {
+  validateMove,
+  validateStartSession,
+} from "./validation.js";
 
-export type ApiOptions = {
-  store?: SessionStore;
-};
+export type ApiOptions = { store?: SessionStore };
 
 function isDatabaseUnavailable(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
@@ -17,6 +29,10 @@ function isDatabaseUnavailable(error: unknown): boolean {
     text.includes("server selection") ||
     text.includes("topology")
   );
+}
+
+function sessionNotFound(response: express.Response): void {
+  response.status(404).json({ error: "Session not found.", code: "SESSION_NOT_FOUND" });
 }
 
 export function createApp(options: ApiOptions = {}): express.Express {
@@ -51,28 +67,29 @@ export function createApp(options: ApiOptions = {}): express.Express {
   });
 
   app.post("/sessions", async (request, response, next) => {
-    const result = validateSession(request.body);
+    const result = validateStartSession(request.body);
     if (!result.ok) {
-      response
-        .status(400)
-        .json({ error: result.error, code: "VALIDATION_ERROR" });
+      response.status(400).json({ error: result.error, code: "VALIDATION_ERROR" });
       return;
     }
 
     try {
-      const saved = await store.save(result.value);
-      if (saved.status === "conflict") {
-        response.status(409).json({
-          error: "A different session is already stored with this id.",
-          code: "SESSION_ID_CONFLICT",
-        });
-        return;
-      }
-
-      response.status(saved.status === "saved" ? 201 : 200).json({
-        session: saved.session,
-        duplicate: saved.status === "duplicate",
-      });
+      const now = new Date().toISOString();
+      const state = createSessionState(
+        result.value.players,
+        result.value.mode,
+        result.value.difficulty,
+      );
+      const session: SessionRecord = {
+        id: randomUUID(),
+        ...state,
+        status: "in-progress",
+        startedAt: now,
+        updatedAt: now,
+        completedAt: null,
+      };
+      await store.create(session);
+      response.status(201).json({ session });
     } catch (error) {
       next(error);
     }
@@ -80,70 +97,143 @@ export function createApp(options: ApiOptions = {}): express.Express {
 
   app.get("/sessions", async (_request, response, next) => {
     try {
-      const sessions = await store.list();
-      response.json({ sessions });
+      response.json({ sessions: await store.listCompleted() });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/sessions/:id", async (request, response, next) => {
+    try {
+      const session = await store.get(request.params.id);
+      if (!session) {
+        sessionNotFound(response);
+        return;
+      }
+      response.json({ session });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/sessions/:id/moves", async (request, response, next) => {
+    const result = validateMove(request.body);
+    if (!result.ok) {
+      response.status(400).json({ error: result.error, code: "VALIDATION_ERROR" });
+      return;
+    }
+
+    try {
+      const current = await store.get(request.params.id);
+      if (!current) {
+        sessionNotFound(response);
+        return;
+      }
+      if (current.status === "completed") {
+        response.status(409).json({ error: "Session is already completed.", code: "SESSION_COMPLETED" });
+        return;
+      }
+      const currentPlayer = current.players.find(
+        (player) => player.mark === current.game.currentMark,
+      );
+      if (!currentPlayer || currentPlayer.id !== result.value.playerId) {
+        response.status(409).json({ error: "It is not this player's turn.", code: "WRONG_TURN" });
+        return;
+      }
+      const moved = applySessionMove(current, result.value.index);
+      if (!moved.ok) {
+        response.status(409).json({ error: `Move rejected: ${moved.reason}.`, code: "MOVE_REJECTED" });
+        return;
+      }
+      const updated = updateSessionRecord(current, moved.session);
+      await store.update(current.id, updated);
+      response.json({ session: updated });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/sessions/:id/continue", async (request, response, next) => {
+    try {
+      const current = await store.get(request.params.id);
+      if (!current) {
+        sessionNotFound(response);
+        return;
+      }
+      if (current.status === "completed") {
+        response.status(409).json({ error: "Session is already completed.", code: "SESSION_COMPLETED" });
+        return;
+      }
+      const nextSession = continueSession(current);
+      if (!nextSession.ok) {
+        response.status(409).json({ error: "The current round is not complete.", code: "ROUND_IN_PROGRESS" });
+        return;
+      }
+      const updated = updateSessionRecord(current, nextSession.session);
+      await store.update(current.id, updated);
+      response.json({ session: updated });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/sessions/:id/stop", async (request, response, next) => {
+    try {
+      const current = await store.get(request.params.id);
+      if (!current) {
+        sessionNotFound(response);
+        return;
+      }
+      if (current.status === "completed") {
+        response.json({ session: current });
+        return;
+      }
+      if (current.game.status === "in-progress") {
+        response.status(409).json({ error: "Complete the current round before stopping.", code: "ROUND_IN_PROGRESS" });
+        return;
+      }
+      const completedAt = new Date().toISOString();
+      const completed: SessionRecord = {
+        ...current,
+        status: "completed",
+        updatedAt: completedAt,
+        completedAt,
+      };
+      const summary = await store.complete(current.id, completed);
+      response.json({ session: summary });
     } catch (error) {
       next(error);
     }
   });
 
   app.use((_request, response) => {
-    response
-      .status(404)
-      .json({ error: "Endpoint not found.", code: "NOT_FOUND" });
+    response.status(404).json({ error: "Endpoint not found.", code: "NOT_FOUND" });
   });
 
-  const errorHandler: ErrorRequestHandler = (
-    error,
-    _request,
-    response,
-    next,
-  ) => {
+  const errorHandler: ErrorRequestHandler = (error, _request, response, next) => {
     void next;
     if (error instanceof SyntaxError) {
-      response.status(400).json({
-        error: "Request body contains invalid JSON.",
-        code: "INVALID_JSON",
-      });
+      response.status(400).json({ error: "Request body contains invalid JSON.", code: "INVALID_JSON" });
       return;
     }
-
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      "status" in error &&
-      error.status === 413
-    ) {
-      response.status(413).json({
-        error: "Request body exceeds the 64 KB limit.",
-        code: "PAYLOAD_TOO_LARGE",
-      });
+    if (typeof error === "object" && error !== null && "status" in error && error.status === 413) {
+      response.status(413).json({ error: "Request body exceeds the 64 KB limit.", code: "PAYLOAD_TOO_LARGE" });
       return;
     }
-
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      (("code" in error && error.code === "CORS_FORBIDDEN") ||
-        ("status" in error && error.status === 403))
-    ) {
-      response.status(403).json({
-        error: "Origin is not allowed by CORS.",
-        code: "CORS_FORBIDDEN",
-      });
+    if (typeof error === "object" && error !== null &&
+      (("code" in error && error.code === "CORS_FORBIDDEN") || ("status" in error && error.status === 403))) {
+      response.status(403).json({ error: "Origin is not allowed by CORS.", code: "CORS_FORBIDDEN" });
       return;
     }
-
     const status = isDatabaseUnavailable(error) ? 503 : 500;
-    const code = status === 503 ? "DATABASE_UNAVAILABLE" : "INTERNAL_ERROR";
-    const message =
-      status === 503
+    response.status(status).json({
+      error: status === 503
         ? "The database is temporarily unavailable. Please try again."
-        : "The server could not complete the request.";
-    response.status(status).json({ error: message, code });
+        : "The server could not complete the request.",
+      code: status === 503 ? "DATABASE_UNAVAILABLE" : "INTERNAL_ERROR",
+    });
   };
   app.use(errorHandler);
-
   return app;
 }
 

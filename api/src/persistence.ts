@@ -1,82 +1,87 @@
 import { MongoClient, type Collection, type Db } from "mongodb";
+import type { SessionRecord, SessionState } from "./game.js";
 import type { SessionSummary } from "./validation.js";
 
-export type SessionSaveResult =
-  | { status: "saved"; session: SessionSummary }
-  | { status: "duplicate"; session: SessionSummary }
-  | { status: "conflict"; session: SessionSummary };
-
 export type SessionStore = {
-  save(session: SessionSummary): Promise<SessionSaveResult>;
-  list(): Promise<SessionSummary[]>;
+  create(session: SessionRecord): Promise<SessionRecord>;
+  get(id: string): Promise<SessionRecord | null>;
+  update(id: string, session: SessionRecord): Promise<SessionRecord>;
+  complete(id: string, session: SessionRecord): Promise<SessionSummary>;
+  listCompleted(): Promise<SessionSummary[]>;
 };
 
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) {
-    return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
+function toSummary(session: SessionRecord): SessionSummary {
+  if (session.completedAt === null) {
+    throw new Error("Cannot summarize an incomplete session.");
   }
-  if (typeof value === "object" && value !== null) {
-    const record = value as Record<string, unknown>;
-    const keys = Object.keys(record)
-      .filter((key) => key !== "_id")
-      .sort();
-    return `{${keys
-      .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
-      .join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
+  return {
+    id: session.id,
+    players: session.players,
+    mode: session.mode,
+    difficulty: session.difficulty,
+    rounds: session.rounds,
+    score: session.score,
+    startedAt: session.startedAt,
+    completedAt: session.completedAt,
+  };
 }
 
 export class MongoSessionStore implements SessionStore {
   private client: MongoClient | null = null;
-  private collection: Collection<SessionSummary> | null = null;
+  private collection: Collection<SessionRecord> | null = null;
 
   constructor(private readonly uri: string) {}
 
-  private async getCollection(): Promise<Collection<SessionSummary>> {
+  private async getCollection(): Promise<Collection<SessionRecord>> {
     if (this.collection) return this.collection;
 
-    this.client = await MongoClient.connect(this.uri);
+    this.client = await MongoClient.connect(this.uri, {
+      serverSelectionTimeoutMS: 10_000,
+    });
     const database: Db = this.client.db();
-    this.collection = database.collection<SessionSummary>("sessions");
+    this.collection = database.collection<SessionRecord>("sessions");
     await this.collection.createIndex(
-      { completedAt: -1 },
-      { name: "completedAt_desc" },
-    );
-    await this.collection.createIndex(
-      { id: 1 },
-      { unique: true, name: "session_id_unique" },
+      { status: 1, completedAt: -1 },
+      { name: "status_completedAt_desc" },
     );
     return this.collection;
   }
 
-  async save(session: SessionSummary): Promise<SessionSaveResult> {
+  async create(session: SessionRecord): Promise<SessionRecord> {
     const collection = await this.getCollection();
-    try {
-      await collection.insertOne(session);
-      return { status: "saved", session };
-    } catch (error) {
-      if (
-        typeof error === "object" &&
-        error !== null &&
-        "code" in error &&
-        error.code === 11000
-      ) {
-        const existing = await collection.findOne({ id: session.id });
-        if (existing) {
-          const matches = canonicalJson(existing) === canonicalJson(session);
-          return matches
-            ? { status: "duplicate", session: existing }
-            : { status: "conflict", session: existing };
-        }
-      }
-      throw error;
-    }
+    await collection.insertOne(session);
+    return session;
   }
 
-  async list(): Promise<SessionSummary[]> {
+  async get(id: string): Promise<SessionRecord | null> {
+    return (await this.getCollection()).findOne({ id });
+  }
+
+  async update(id: string, session: SessionRecord): Promise<SessionRecord> {
     const collection = await this.getCollection();
-    return collection.find({}).sort({ completedAt: -1 }).limit(1000).toArray();
+    const result = await collection.replaceOne({ id }, session);
+    if (result.matchedCount !== 1) throw new Error("Session was not found.");
+    return session;
+  }
+
+  async complete(id: string, session: SessionRecord): Promise<SessionSummary> {
+    const updated = await this.update(id, session);
+    return toSummary(updated);
+  }
+
+  async listCompleted(): Promise<SessionSummary[]> {
+    const collection = await this.getCollection();
+    const sessions = await collection
+      .find({
+        $or: [
+          { status: "completed" },
+          { status: { $exists: false }, completedAt: { $ne: null } },
+        ],
+      })
+      .sort({ completedAt: -1 })
+      .limit(1000)
+      .toArray();
+    return sessions.map(toSummary);
   }
 
   async close(): Promise<void> {
@@ -84,4 +89,12 @@ export class MongoSessionStore implements SessionStore {
     this.client = null;
     this.collection = null;
   }
+}
+
+export function updateSessionRecord(
+  record: SessionRecord,
+  state: SessionState,
+  now = new Date().toISOString(),
+): SessionRecord {
+  return { ...record, ...state, updatedAt: now };
 }

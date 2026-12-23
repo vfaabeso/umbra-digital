@@ -72,3 +72,11 @@ export type SessionState = {
   rounds: readonly RoundSummary[];
   score: SessionScore;
 };
+
+export type PersistedSession = SessionState & {
+  id: string;
+  status: "in-progress" | "completed";
+  startedAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+};
