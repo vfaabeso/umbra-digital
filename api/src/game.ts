@@ -51,6 +51,7 @@ export type SessionState = {
 };
 export type SessionRecord = SessionState & {
   id: string;
+  ownerId: string;
   status: SessionStatus;
   startedAt: string;
   updatedAt: string;

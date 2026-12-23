@@ -12,12 +12,27 @@ import type {
 } from "@/lib/game/types";
 
 const ACTIVE_SESSION_KEY = "umbra-tic-tac-toe-active-session";
+const LOCAL_ID_KEY = "umbra-tic-tac-toe-local-id";
 
 type View = "home" | "setup" | "game";
 
 function getApiUrl(): string | null {
   const value = process.env.NEXT_PUBLIC_API_URL?.trim();
   return value ? value.replace(/\/$/, "") : null;
+}
+
+function getLocalId(): string {
+  const existing = window.localStorage.getItem(LOCAL_ID_KEY);
+  if (existing) return existing;
+
+  const localId = crypto.randomUUID();
+  window.localStorage.setItem(LOCAL_ID_KEY, localId);
+  return localId;
+}
+
+function getScopedApiUrl(apiUrl: string, path: string): string {
+  const separator = path.includes("?") ? "&" : "?";
+  return `${apiUrl}${path}${separator}localId=${encodeURIComponent(getLocalId())}`;
 }
 
 async function readApiError(response: Response, fallback: string): Promise<Error> {
@@ -133,7 +148,7 @@ export default function Home() {
     }
 
     void Promise.all([
-      fetch(`${apiUrl}/sessions`),
+      fetch(getScopedApiUrl(apiUrl, "/sessions")),
       Promise.resolve(window.localStorage.getItem(ACTIVE_SESSION_KEY)),
     ])
       .then(async ([historyResponse, activeSessionId]) => {
@@ -146,7 +161,9 @@ export default function Home() {
         if (Array.isArray(historyData.sessions)) setHistory(historyData.sessions);
 
         if (activeSessionId) {
-          const activeResponse = await fetch(`${apiUrl}/sessions/${encodeURIComponent(activeSessionId)}`);
+          const activeResponse = await fetch(
+            getScopedApiUrl(apiUrl, `/sessions/${encodeURIComponent(activeSessionId)}`),
+          );
           if (activeResponse.ok) {
             const activeData = (await activeResponse.json()) as {
               session?: PersistedSession;
@@ -201,11 +218,14 @@ export default function Home() {
       if (movedIndex < 0) return;
       botMoveInFlightRef.current = true;
       try {
-        const response = await fetch(`${apiUrl}/sessions/${encodeURIComponent(session.id)}/moves`, {
+        const response = await fetch(
+          getScopedApiUrl(apiUrl, `/sessions/${encodeURIComponent(session.id)}/moves`),
+          {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ index: movedIndex, playerId: bot.id }),
-        });
+          },
+        );
         if (!response.ok) throw await readApiError(response, "The bot move was rejected.");
         const data = (await response.json()) as { session?: PersistedSession };
         if (!data.session) throw new Error("The API returned an invalid session.");
@@ -312,7 +332,9 @@ export default function Home() {
     const apiUrl = getApiUrl();
     if (!apiUrl) return;
     try {
-      const response = await fetch(`${apiUrl}/sessions/${encodeURIComponent(item.id)}`);
+      const response = await fetch(
+        getScopedApiUrl(apiUrl, `/sessions/${encodeURIComponent(item.id)}`),
+      );
       if (!response.ok) throw await readApiError(response, "Could not load this session.");
       const data = (await response.json()) as { session?: PersistedSession };
       if (!data.session || data.session.status !== "in-progress") {
@@ -331,13 +353,14 @@ export default function Home() {
     const apiUrl = getApiUrl();
     if (!apiUrl) return;
     try {
-      const response = await fetch(`${apiUrl}/sessions`, {
+      const response = await fetch(getScopedApiUrl(apiUrl, "/sessions"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           players: item.players,
           mode: item.mode,
           difficulty: item.difficulty,
+          ownerId: getLocalId(),
         }),
       });
       if (!response.ok) throw await readApiError(response, "Could not start a rematch.");
@@ -357,9 +380,12 @@ export default function Home() {
     const apiUrl = getApiUrl();
     if (!apiUrl) return;
     try {
-      const response = await fetch(`${apiUrl}/sessions/${encodeURIComponent(item.id)}`, {
+      const response = await fetch(
+        getScopedApiUrl(apiUrl, `/sessions/${encodeURIComponent(item.id)}`),
+        {
         method: "DELETE",
-      });
+        },
+      );
       if (!response.ok) throw await readApiError(response, "Could not delete this session.");
       setHistory((current) => current.filter((value) => value.id !== item.id));
       if (session?.id === item.id) {
@@ -476,13 +502,14 @@ export default function Home() {
       return;
     }
     try {
-      const response = await fetch(`${apiUrl}/sessions`, {
+      const response = await fetch(getScopedApiUrl(apiUrl, "/sessions"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           players,
           mode,
           difficulty: mode === "computer" ? difficulty : null,
+          ownerId: getLocalId(),
         }),
       });
       if (!response.ok) {
@@ -517,11 +544,14 @@ export default function Home() {
     if (!apiUrl || humanTurn?.kind !== "human") return;
     moveInFlightRef.current = true;
     try {
-      const response = await fetch(`${apiUrl}/sessions/${encodeURIComponent(session.id)}/moves`, {
+      const response = await fetch(
+        getScopedApiUrl(apiUrl, `/sessions/${encodeURIComponent(session.id)}/moves`),
+        {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ index, playerId: humanTurn.id }),
-      });
+        },
+      );
       if (!response.ok) throw await readApiError(response, "The move was rejected.");
       const data = (await response.json()) as { session?: PersistedSession };
       if (!data.session) throw new Error("The API returned an invalid session.");
@@ -545,9 +575,12 @@ export default function Home() {
     if (!apiUrl) return;
     moveInFlightRef.current = true;
     try {
-      const response = await fetch(`${apiUrl}/sessions/${encodeURIComponent(session.id)}/continue`, {
+      const response = await fetch(
+        getScopedApiUrl(apiUrl, `/sessions/${encodeURIComponent(session.id)}/continue`),
+        {
         method: "POST",
-      });
+        },
+      );
       if (!response.ok) throw await readApiError(response, "Could not continue the session.");
       const data = (await response.json()) as { session?: PersistedSession };
       if (!data.session) throw new Error("The API returned an invalid session.");
@@ -578,9 +611,12 @@ export default function Home() {
     try {
       const apiUrl = getApiUrl();
       if (!apiUrl) throw new Error("The API URL is not configured.");
-      const response = await fetch(`${apiUrl}/sessions/${encodeURIComponent(session.id)}/stop`, {
+      const response = await fetch(
+        getScopedApiUrl(apiUrl, `/sessions/${encodeURIComponent(session.id)}/stop`),
+        {
         method: "POST",
-      });
+        },
+      );
       if (!response.ok) throw await readApiError(response, "The API could not save this session.");
       const data = (await response.json()) as { session?: SessionSummary };
       if (!data.session) throw new Error("The API returned an invalid completed session.");

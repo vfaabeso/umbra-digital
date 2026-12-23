@@ -15,6 +15,7 @@ import {
   updateSessionRecord,
 } from "./persistence.js";
 import {
+  isValidOwnerId,
   validateMove,
   validateStartSession,
 } from "./validation.js";
@@ -33,6 +34,18 @@ function isDatabaseUnavailable(error: unknown): boolean {
 
 function sessionNotFound(response: express.Response): void {
   response.status(404).json({ error: "Session not found.", code: "SESSION_NOT_FOUND" });
+}
+
+function getOwnerId(request: express.Request): string | null {
+  const localId = request.query.localId;
+  return isValidOwnerId(localId) ? localId : null;
+}
+
+function ownerIdRequired(response: express.Response): void {
+  response.status(400).json({
+    error: "A valid localId is required.",
+    code: "LOCAL_ID_REQUIRED",
+  });
 }
 
 export function createApp(options: ApiOptions = {}): express.Express {
@@ -82,6 +95,7 @@ export function createApp(options: ApiOptions = {}): express.Express {
       );
       const session: SessionRecord = {
         id: randomUUID(),
+        ownerId: result.value.ownerId,
         ...state,
         status: "in-progress",
         startedAt: now,
@@ -95,17 +109,27 @@ export function createApp(options: ApiOptions = {}): express.Express {
     }
   });
 
-  app.get("/sessions", async (_request, response, next) => {
+  app.get("/sessions", async (request, response, next) => {
+    const ownerId = getOwnerId(request);
+    if (!ownerId) {
+      ownerIdRequired(response);
+      return;
+    }
     try {
-      response.json({ sessions: await store.listAll() });
+      response.json({ sessions: await store.listAll(ownerId) });
     } catch (error) {
       next(error);
     }
   });
 
   app.get("/sessions/:id", async (request, response, next) => {
+    const ownerId = getOwnerId(request);
+    if (!ownerId) {
+      ownerIdRequired(response);
+      return;
+    }
     try {
-      const session = await store.get(request.params.id);
+      const session = await store.get(request.params.id, ownerId);
       if (!session) {
         sessionNotFound(response);
         return;
@@ -117,8 +141,13 @@ export function createApp(options: ApiOptions = {}): express.Express {
   });
 
   app.delete("/sessions/:id", async (request, response, next) => {
+    const ownerId = getOwnerId(request);
+    if (!ownerId) {
+      ownerIdRequired(response);
+      return;
+    }
     try {
-      const deleted = await store.delete(request.params.id);
+      const deleted = await store.delete(request.params.id, ownerId);
       if (!deleted) {
         sessionNotFound(response);
         return;
@@ -136,8 +165,14 @@ export function createApp(options: ApiOptions = {}): express.Express {
       return;
     }
 
+    const ownerId = getOwnerId(request);
+    if (!ownerId) {
+      ownerIdRequired(response);
+      return;
+    }
+
     try {
-      const current = await store.get(request.params.id);
+      const current = await store.get(request.params.id, ownerId);
       if (!current) {
         sessionNotFound(response);
         return;
@@ -159,7 +194,7 @@ export function createApp(options: ApiOptions = {}): express.Express {
         return;
       }
       const updated = updateSessionRecord(current, moved.session);
-      await store.update(current.id, updated);
+      await store.update(current.id, ownerId, updated);
       response.json({ session: updated });
     } catch (error) {
       next(error);
@@ -167,8 +202,13 @@ export function createApp(options: ApiOptions = {}): express.Express {
   });
 
   app.post("/sessions/:id/continue", async (request, response, next) => {
+    const ownerId = getOwnerId(request);
+    if (!ownerId) {
+      ownerIdRequired(response);
+      return;
+    }
     try {
-      const current = await store.get(request.params.id);
+      const current = await store.get(request.params.id, ownerId);
       if (!current) {
         sessionNotFound(response);
         return;
@@ -183,7 +223,7 @@ export function createApp(options: ApiOptions = {}): express.Express {
         return;
       }
       const updated = updateSessionRecord(current, nextSession.session);
-      await store.update(current.id, updated);
+      await store.update(current.id, ownerId, updated);
       response.json({ session: updated });
     } catch (error) {
       next(error);
@@ -191,8 +231,13 @@ export function createApp(options: ApiOptions = {}): express.Express {
   });
 
   app.post("/sessions/:id/stop", async (request, response, next) => {
+    const ownerId = getOwnerId(request);
+    if (!ownerId) {
+      ownerIdRequired(response);
+      return;
+    }
     try {
-      const current = await store.get(request.params.id);
+      const current = await store.get(request.params.id, ownerId);
       if (!current) {
         sessionNotFound(response);
         return;
@@ -212,7 +257,7 @@ export function createApp(options: ApiOptions = {}): express.Express {
         updatedAt: completedAt,
         completedAt,
       };
-      const summary = await store.complete(current.id, completed);
+      const summary = await store.complete(current.id, ownerId, completed);
       response.json({ session: summary });
     } catch (error) {
       next(error);

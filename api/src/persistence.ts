@@ -4,11 +4,11 @@ import type { SessionSummary } from "./validation.js";
 
 export type SessionStore = {
   create(session: SessionRecord): Promise<SessionRecord>;
-  get(id: string): Promise<SessionRecord | null>;
-  update(id: string, session: SessionRecord): Promise<SessionRecord>;
-  complete(id: string, session: SessionRecord): Promise<SessionSummary>;
-  listAll(): Promise<SessionListItem[]>;
-  delete(id: string): Promise<boolean>;
+  get(id: string, ownerId: string): Promise<SessionRecord | null>;
+  update(id: string, ownerId: string, session: SessionRecord): Promise<SessionRecord>;
+  complete(id: string, ownerId: string, session: SessionRecord): Promise<SessionSummary>;
+  listAll(ownerId: string): Promise<SessionListItem[]>;
+  delete(id: string, ownerId: string): Promise<boolean>;
 };
 
 function toSummary(session: SessionRecord): SessionSummary {
@@ -54,26 +54,34 @@ export class MongoSessionStore implements SessionStore {
     return session;
   }
 
-  async get(id: string): Promise<SessionRecord | null> {
-    return (await this.getCollection()).findOne({ id });
+  async get(id: string, ownerId: string): Promise<SessionRecord | null> {
+    return (await this.getCollection()).findOne({ id, ownerId });
   }
 
-  async update(id: string, session: SessionRecord): Promise<SessionRecord> {
+  async update(
+    id: string,
+    ownerId: string,
+    session: SessionRecord,
+  ): Promise<SessionRecord> {
     const collection = await this.getCollection();
-    const result = await collection.replaceOne({ id }, session);
+    const result = await collection.replaceOne({ id, ownerId }, session);
     if (result.matchedCount !== 1) throw new Error("Session was not found.");
     return session;
   }
 
-  async complete(id: string, session: SessionRecord): Promise<SessionSummary> {
-    const updated = await this.update(id, session);
+  async complete(
+    id: string,
+    ownerId: string,
+    session: SessionRecord,
+  ): Promise<SessionSummary> {
+    const updated = await this.update(id, ownerId, session);
     return toSummary(updated);
   }
 
-  async listAll(): Promise<SessionListItem[]> {
+  async listAll(ownerId: string): Promise<SessionListItem[]> {
     const collection = await this.getCollection();
     const sessions = await collection
-      .find({})
+      .find({ ownerId })
       .sort({ updatedAt: -1, completedAt: -1 })
       .limit(1000)
       .toArray();
@@ -94,8 +102,8 @@ export class MongoSessionStore implements SessionStore {
     });
   }
 
-  async delete(id: string): Promise<boolean> {
-    const result = await (await this.getCollection()).deleteOne({ id });
+  async delete(id: string, ownerId: string): Promise<boolean> {
+    const result = await (await this.getCollection()).deleteOne({ id, ownerId });
     return result.deletedCount === 1;
   }
 

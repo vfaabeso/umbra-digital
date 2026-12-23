@@ -29,6 +29,7 @@ export type SessionSummary = {
 };
 
 export type StartSessionRequest = {
+  ownerId: string;
   players: SessionSummary["players"];
   mode: SessionSummary["mode"];
   difficulty: SessionSummary["difficulty"];
@@ -50,6 +51,10 @@ function isValidDate(value: unknown): value is string {
 
 function isValidId(value: unknown): value is string {
   return typeof value === "string" && value.length >= 1 && value.length <= 128;
+}
+
+export function isValidOwnerId(value: unknown): value is string {
+  return isValidId(value);
 }
 
 function validatePlayers(
@@ -120,6 +125,9 @@ export function validateStartSession(value: unknown):
   | { ok: false; error: string } {
   if (!isRecord(value))
     return { ok: false, error: "Request body must be a JSON object." };
+  if (!isValidId(value.ownerId)) {
+    return { ok: false, error: "Local owner id is invalid." };
+  }
   const players = validatePlayers(value.players);
   if (!players.ok) return players;
   const mode = value.mode;
@@ -147,6 +155,7 @@ export function validateStartSession(value: unknown):
   return {
     ok: true,
     value: {
+      ownerId: value.ownerId,
       players: players.value,
       mode,
       difficulty,

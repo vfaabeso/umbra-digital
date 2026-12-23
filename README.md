@@ -39,7 +39,9 @@ Recent sessions are loaded from the backend, not reconstructed from browser hist
 - **Play again** creates a new session with the same players and computer difficulty.
 - **Delete** opens an in-app confirmation dialog before removing a session.
 
-The browser stores only the active session ID under `umbra-tic-tac-toe-active-session`. The board, turn, scores, and round history are stored in the backend.
+The browser stores two opaque local values: an owner ID under `umbra-tic-tac-toe-local-id` and the active session ID under `umbra-tic-tac-toe-active-session`. The API associates every session with the owner ID, so separate browser installations receive separate session lists. The board, turn, scores, and round history are stored in the backend.
+
+This is local-device isolation, not user authentication. There are no accounts or login credentials in the current scope.
 
 ## For backend/API users
 
@@ -67,12 +69,12 @@ Expected response:
 | --- | --- | --- |
 | `GET` | `/health` | Check that the API process is running. |
 | `POST` | `/sessions` | Create a session and receive a server-generated ID. |
-| `GET` | `/sessions` | List active and completed sessions, newest first. |
-| `GET` | `/sessions/:id` | Retrieve the complete state for one session. |
-| `POST` | `/sessions/:id/moves` | Validate and persist a move. |
-| `POST` | `/sessions/:id/continue` | Start the next round after a completed round. |
-| `POST` | `/sessions/:id/stop` | Finalize a session after a completed round. |
-| `DELETE` | `/sessions/:id` | Permanently delete a session. |
+| `GET` | `/sessions?localId=LOCAL_ID` | List this browser's active and completed sessions, newest first. |
+| `GET` | `/sessions/:id?localId=LOCAL_ID` | Retrieve one session owned by this browser. |
+| `POST` | `/sessions/:id/moves?localId=LOCAL_ID` | Validate and persist a move. |
+| `POST` | `/sessions/:id/continue?localId=LOCAL_ID` | Start the next round after a completed round. |
+| `POST` | `/sessions/:id/stop?localId=LOCAL_ID` | Finalize a session after a completed round. |
+| `DELETE` | `/sessions/:id?localId=LOCAL_ID` | Permanently delete an owned session. |
 
 Create a local session:
 
@@ -84,6 +86,7 @@ curl -X POST http://localhost:4000/sessions \
       {"id":"player-1","name":"Ada","kind":"human","mark":"X"},
       {"id":"player-2","name":"Grace","kind":"human","mark":"O"}
     ],
+    "ownerId":"LOCAL_ID",
     "mode":"local",
     "difficulty":null
   }'
@@ -233,13 +236,14 @@ NEXT_PUBLIC_API_URL=https://umbra-digital.onrender.com
 
 ## Session lifecycle
 
-1. The frontend sends player setup data to `POST /sessions`.
-2. The API generates an ID and stores an in-progress session.
-3. Each move is sent to `POST /sessions/:id/moves`.
-4. The API validates and persists the new board, turn, score, and round state.
-5. The frontend replaces its displayed state with the API response.
-6. `Continue` starts the next round; `Stop` marks the session completed.
-7. `GET /sessions` exposes active and completed sessions for resume, replay, and deletion.
+1. The frontend creates or retrieves its browser-local owner ID.
+2. The frontend sends the owner ID and player setup data to `POST /sessions`.
+3. The API generates a session ID and stores an in-progress session under that owner ID.
+4. Each move is sent to `POST /sessions/:id/moves` with the owner ID.
+5. The API validates and persists the new board, turn, score, and round state.
+6. The frontend replaces its displayed state with the API response.
+7. `Continue` starts the next round; `Stop` marks the session completed.
+8. `GET /sessions?localId=LOCAL_ID` exposes only that browser's sessions.
 
 ## Tests and quality checks
 
