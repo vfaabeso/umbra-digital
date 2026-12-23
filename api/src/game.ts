@@ -16,6 +16,9 @@ export type Board = readonly [
 
 export type GameMode = "local" | "computer";
 export type BotDifficulty = "easy" | "medium" | "difficult";
+export type GameStatus = "in-progress" | "won" | "draw";
+export type SessionStatus = "in-progress" | "completed";
+
 export type Player = {
   id: string;
   name: string;
@@ -25,7 +28,7 @@ export type Player = {
 export type GameState = {
   board: Board;
   currentMark: Mark;
-  status: "in-progress" | "won" | "draw";
+  status: GameStatus;
   winner: Mark | null;
   winningLine: WinningLine | null;
 };
@@ -48,7 +51,7 @@ export type SessionState = {
 };
 export type SessionRecord = SessionState & {
   id: string;
-  status: "in-progress" | "completed";
+  status: SessionStatus;
   startedAt: string;
   updatedAt: string;
   completedAt: string | null;
@@ -64,7 +67,7 @@ export type SessionListItem = {
   startedAt: string;
   updatedAt: string;
   completedAt: string | null;
-  status: "in-progress" | "completed";
+  status: SessionStatus;
 };
 
 export const WINNING_LINES = [
@@ -78,11 +81,12 @@ export const WINNING_LINES = [
   [2, 4, 6],
 ] as const satisfies readonly WinningLine[];
 
-function otherMark(mark: Mark): Mark {
+/** Return the mark that should play after the supplied mark. */
+function getOtherMark(mark: Mark): Mark {
   return mark === "X" ? "O" : "X";
 }
 
-function emptyScore(): PlayerScore {
+function createEmptyScore(): PlayerScore {
   return { wins: 0, losses: 0, draws: 0 };
 }
 
@@ -107,6 +111,7 @@ export function findWinningLine(board: Board): WinningLine | null {
   return null;
 }
 
+/** Create the initial, empty state for a new multi-round session. */
 export function createSessionState(
   players: readonly [Player, Player],
   mode: GameMode,
@@ -121,8 +126,8 @@ export function createSessionState(
     startingPlayerId: players[0].id,
     rounds: [],
     score: {
-      [players[0].id]: emptyScore(),
-      [players[1].id]: emptyScore(),
+      [players[0].id]: createEmptyScore(),
+      [players[1].id]: createEmptyScore(),
     },
   };
 }
@@ -152,6 +157,11 @@ export type MoveResult =
   | { ok: true; session: SessionState }
   | { ok: false; reason: string };
 
+/**
+ * Apply one move and update the round summary and session score when the
+ * move ends the round. The returned state is a new object; the input is not
+ * mutated, which keeps the rule engine safe to use from React and Express.
+ */
 export function applySessionMove(
   session: SessionState,
   index: number,
@@ -179,12 +189,14 @@ export function applySessionMove(
       : "in-progress";
   const game: GameState = {
     board,
-    currentMark: otherMark(session.game.currentMark),
+    currentMark: getOtherMark(session.game.currentMark),
     status,
     winner,
     winningLine,
   };
-  if (status === "in-progress") return { ok: true, session: { ...session, game } };
+  if (status === "in-progress") {
+    return { ok: true, session: { ...session, game } };
+  }
 
   const winningPlayer = winner
     ? session.players.find((player) => player.mark === winner)
@@ -205,11 +217,16 @@ export function applySessionMove(
       ...session,
       game,
       rounds: [...session.rounds, round],
-      score: updateScore(session.score, session.players, winningPlayer?.id ?? null),
+      score: updateScore(
+        session.score,
+        session.players,
+        winningPlayer?.id ?? null,
+      ),
     },
   };
 }
 
+/** Start the next round and alternate the starting player. */
 export function continueSession(session: SessionState): MoveResult {
   if (session.game.status === "in-progress") {
     return { ok: false, reason: "round-in-progress" };
@@ -217,7 +234,9 @@ export function continueSession(session: SessionState): MoveResult {
   const nextStarter = session.players.find(
     (player) => player.id !== session.startingPlayerId,
   );
-  if (!nextStarter) throw new Error("Starting player must be one of the session players.");
+  if (!nextStarter) {
+    throw new Error("Starting player must be one of the session players.");
+  }
   return {
     ok: true,
     session: {
