@@ -107,6 +107,8 @@ export default function Home() {
   const [setupAnnouncement, setSetupAnnouncement] = useState("");
   const [selectedSession, setSelectedSession] =
     useState<SessionListItem | null>(null);
+  const [deleteCandidate, setDeleteCandidate] =
+    useState<SessionListItem | null>(null);
   const previousViewRef = useRef<View>("home");
   const homeTitleRef = useRef<HTMLHeadingElement>(null);
   const setupTitleRef = useRef<HTMLHeadingElement>(null);
@@ -114,6 +116,7 @@ export default function Home() {
   const boardRef = useRef<HTMLDivElement>(null);
   const summaryDialogRef = useRef<HTMLDivElement>(null);
   const summaryCloseRef = useRef<HTMLButtonElement>(null);
+  const deleteCancelRef = useRef<HTMLButtonElement>(null);
   const historyTriggerRef = useRef<HTMLButtonElement | null>(null);
   const pendingBotAnnouncementRef = useRef("");
   const botMoveInFlightRef = useRef(false);
@@ -287,6 +290,11 @@ export default function Home() {
     window.requestAnimationFrame(() => summaryCloseRef.current?.focus());
   }, [selectedSession]);
 
+  useEffect(() => {
+    if (!deleteCandidate) return;
+    window.requestAnimationFrame(() => deleteCancelRef.current?.focus());
+  }, [deleteCandidate]);
+
   function openSessionSummary(
     item: SessionListItem,
     trigger: HTMLButtonElement,
@@ -347,9 +355,7 @@ export default function Home() {
 
   async function deleteSession(item: SessionListItem) {
     const apiUrl = getApiUrl();
-    if (!apiUrl || !window.confirm(`Delete the session between ${item.players[0].name} and ${item.players[1].name}?`)) {
-      return;
-    }
+    if (!apiUrl) return;
     try {
       const response = await fetch(`${apiUrl}/sessions/${encodeURIComponent(item.id)}`, {
         method: "DELETE",
@@ -361,6 +367,7 @@ export default function Home() {
         setSession(null);
         setView("home");
       }
+      setDeleteCandidate(null);
       closeSessionSummary();
     } catch (error) {
       setHistoryError(error instanceof Error ? error.message : "Could not delete this session.");
@@ -1066,7 +1073,7 @@ export default function Home() {
               <button
                 className="secondary-button"
                 type="button"
-                onClick={() => void deleteSession(selectedSession)}
+                onClick={() => setDeleteCandidate(selectedSession)}
               >
                 Delete
               </button>
@@ -1099,6 +1106,53 @@ export default function Home() {
                 ))}
               </ol>
             )}
+          </div>
+        </div>
+      )}
+      {deleteCandidate && (
+        <div
+          className="session-dialog-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setDeleteCandidate(null);
+          }}
+        >
+          <div
+            className="session-dialog confirmation-dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-session-title"
+            aria-describedby="delete-session-description"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                setDeleteCandidate(null);
+              }
+            }}
+          >
+            <p className="eyebrow">Delete session</p>
+            <h2 id="delete-session-title">Delete this session?</h2>
+            <p id="delete-session-description">
+              This will permanently remove the session between{" "}
+              <strong>{deleteCandidate.players[0].name}</strong> and{" "}
+              <strong>{deleteCandidate.players[1].name}</strong>.
+            </p>
+            <div className="round-actions">
+              <button
+                ref={deleteCancelRef}
+                className="secondary-button"
+                type="button"
+                onClick={() => setDeleteCandidate(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="danger-button"
+                type="button"
+                onClick={() => void deleteSession(deleteCandidate)}
+              >
+                Delete session
+              </button>
+            </div>
           </div>
         </div>
       )}
